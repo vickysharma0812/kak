@@ -31,11 +31,9 @@ formatters, tree-sitter grammar, theme and space-leader keys.
 
 - **Snippets**: VSCode-style snippets from `$SNIPPETS_PATH`, shared with Helix and
   Neovim, served by a patched simple-completion-language-server (see below).
-- **Pickers** in tmux popups: [television](https://github.com/alexpasmantier/television)
-  (`tv`, the default) or fzf for files, grep, buffers, diagnostics and a
+- **Pickers** in tmux popups: fzf for files, grep, buffers, diagnostics and a
   command palette of every described key, plus yazi and broot; `<space>'`
-  reopens the last one (with its query, for fzf). Pick the UI with
-  `set-option global picker_tool fzf` (or `tv`).
+  reopens the last one with its query.
 - **Auto pairs** like Helix: brackets and quotes close themselves, the closing
   character is stepped over, and `<backspace>` deletes an empty pair.
 - **Helix-like completion**: `<tab>`/`<s-tab>` or `<down>`/`<up>` move through the menu, `<ret>` accepts.
@@ -123,7 +121,7 @@ kak-tree-sitter, so the patched build wins over the pacman package.
 | `bin/split-use-filter` | runs easifem's `split-use-only.fish` on piped text, for `:split-use` |
 | `bin/easifem-errors` | picks the gfortran errors out of a build log for `<space>+ e` |
 | `bin/kak-jump-labels` | labels for `gw` (jump to a word on screen) |
-| `bin/kak-picker` | tv or fzf (files, grep, buffers, diagnostics, palette), yazi and broot pickers in tmux popups |
+| `bin/kak-picker` | fzf (files, grep, buffers, diagnostics, palette), yazi and broot pickers in tmux popups |
 | `broot/kak.hjson` | broot verb for the picker: `<ret>` on a file opens it in Kakoune |
 | `bin/kak-snippet-flatten` | rewrites VSCode snippets into what kak-lsp can expand |
 | `bin/build-scls-kak` | builds the patched scls into `bin/scls-kak` (not tracked) |
