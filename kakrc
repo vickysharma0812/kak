@@ -147,8 +147,8 @@ declare-option -hidden str clip_paste %sh{
 hook global RegisterModified '"' %{ nop %sh{
     { printf %s "$kak_main_reg_dquote" | $kak_opt_clip_copy; } >/dev/null 2>&1 </dev/null &
 } }
-map global user p '!$kak_opt_clip_paste<ret>'     -docstring 'paste after from clipboard'
-map global user P '<a-!>$kak_opt_clip_paste<ret>' -docstring 'paste before from clipboard'
+map global user p '<a-!>$kak_opt_clip_paste<ret>' -docstring 'paste after from clipboard'
+map global user P '!$kak_opt_clip_paste<ret>'     -docstring 'paste before from clipboard'
 
 # ─── LSP ──────────────────────────────────────────────────────────────────────
 # Same servers as ~/.config/helix/languages.toml.
