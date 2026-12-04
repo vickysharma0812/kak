@@ -12,7 +12,7 @@ groups = ["function.call", "keyword.repeat", "keyword.modifier", "keyword.return
 
 # Fortran is not in the KTS defaults. kak has its own grammar and queries in
 # tree-sitter/ (Helix still uses its fork). The grammar is upstream
-# stadelmanma/tree-sitter-fortran master @ 72f8759 (2026-10-27), built by hand:
+# stadelmanma/tree-sitter-fortran master @ d05165a (2026-11-12), built by hand:
 #   git -C tree-sitter/sources/fortran pull
 #   cd tree-sitter/sources/fortran && cc -O2 -shared -fPIC -I src \
 #     src/parser.c src/scanner.c -o ../../grammars/fortran.so

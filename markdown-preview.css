@@ -1,0 +1,138 @@
+/* Stylesheet for :markdown-preview (pandoc → html, see kakrc).
+ *
+ * Text is set in KaTeX_Main, KaTeX's Computer Modern, which the page already
+ * embeds for the math, so text and math share one face at no extra size.
+ * Pandoc drops its own layout css when --css is given, so this file covers
+ * the whole page. */
+
+html {
+  font-family: KaTeX_Main, "Latin Modern Roman", "CMU Serif", serif;
+  font-size: 20px;
+  line-height: 1.5;
+  color: #1a1a1a;
+  background-color: #fdfdfd;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 38em;
+  padding: 50px;
+  hyphens: auto;
+  overflow-wrap: break-word;
+  text-align: justify;
+  text-rendering: optimizeLegibility;
+  font-kerning: normal;
+}
+
+/* KaTeX scales math to 1.21em to suit common web fonts; text here is
+ * already Computer Modern, so math matches the text size. */
+.katex { font-size: 1em; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
+
+p { margin: 0.8em 0; }
+
+/* ─── headings ─────────────────────────────────────────────────────────── */
+h1, h2, h3, h4, h5, h6 {
+  font-weight: bold;
+  line-height: 1.25;
+  text-align: left;
+  hyphens: none;
+  margin: 1.6em 0 0.6em;
+}
+h1 { font-size: 1.6em; }
+h2 { font-size: 1.35em; }
+h3 { font-size: 1.15em; }
+h4, h5, h6 { font-size: 1em; }
+h5, h6 { font-style: italic; font-weight: normal; }
+
+header#title-block-header { text-align: center; margin-bottom: 2.5em; }
+header#title-block-header h1.title {
+  font-size: 1.9em;
+  margin: 0 0 0.4em;
+  text-align: center;
+}
+header#title-block-header .subtitle { font-size: 1.2em; margin: 0 0 0.6em; }
+header#title-block-header .author,
+header#title-block-header .date { margin: 0.2em 0; }
+
+/* ─── links, lists, quotes ─────────────────────────────────────────────── */
+a { color: #1f4e8c; text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+ol, ul { padding-left: 1.6em; margin: 0.8em 0; }
+li > ol, li > ul { margin: 0.2em 0; }
+li { margin: 0.15em 0; }
+
+blockquote {
+  margin: 1em 0;
+  padding: 0 1em;
+  border-left: 3px solid #d0d0d0;
+  color: #555;
+}
+
+hr { border: none; border-top: 1px solid #c8c8c8; margin: 2em 0; }
+
+/* ─── code ─────────────────────────────────────────────────────────────── */
+code {
+  font-family: "JetBrains Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace;
+  font-size: 0.8em;
+  hyphens: manual;
+}
+:not(pre) > code {
+  background: #f1f1f1;
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+}
+pre {
+  background: #f6f6f6;
+  border: 1px solid #e3e3e3;
+  border-radius: 4px;
+  padding: 0.7em 1em;
+  margin: 1em 0;
+  overflow: auto;
+  line-height: 1.35;
+  text-align: left;
+}
+pre code { padding: 0; background: none; white-space: pre; }
+
+/* ─── tables: booktabs style ───────────────────────────────────────────── */
+table {
+  margin: 1.2em auto;
+  border-collapse: collapse;
+  border-top: 2px solid #1a1a1a;
+  border-bottom: 2px solid #1a1a1a;
+  font-variant-numeric: lining-nums tabular-nums;
+  overflow-x: auto;
+  display: block;
+  width: max-content;
+  max-width: 100%;
+}
+thead { border-bottom: 1px solid #1a1a1a; }
+th, td { padding: 0.3em 0.8em; text-align: left; }
+caption { caption-side: top; padding-bottom: 0.4em; font-style: italic; }
+
+/* ─── figures, footnotes ───────────────────────────────────────────────── */
+img { max-width: 100%; }
+figure { margin: 1.5em 0; text-align: center; }
+figcaption { font-size: 0.9em; margin-top: 0.4em; font-style: italic; }
+
+sup, sub { line-height: 0; }
+section.footnotes { font-size: 0.85em; margin-top: 3em; }
+section.footnotes hr { margin: 1em 0; width: 30%; }
+
+nav#TOC { text-align: left; }
+nav#TOC > ul { padding-left: 0; list-style: none; }
+
+/* ─── small screens, print ─────────────────────────────────────────────── */
+@media (max-width: 600px) {
+  html { font-size: 17px; }
+  body { padding: 12px; text-align: left; }
+}
+@media print {
+  html { background: white; font-size: 11pt; }
+  body { max-width: none; padding: 0; color: black; }
+  a { color: inherit; }
+  h1, h2, h3, h4 { page-break-after: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  pre, table, figure { page-break-inside: avoid; }
+}

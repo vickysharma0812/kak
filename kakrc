@@ -531,6 +531,76 @@ hook global WinSetOption filetype=(fortran|cmake|c|cpp|bibtex|toml|markdown|late
 }
 map global user = ':format-smart<ret>' -docstring 'format buffer'
 
+# ─── markdown preview (pandoc → html in $TMPDIR) ─────────────────────────────
+# foo.md renders to ${TMPDIR:-/tmp}/foo.html. Math uses the KaTeX copy in
+# vendor/katex (offline); without it pandoc falls back to MathML, which also
+# needs no network. --embed-resources inlines KaTeX, its fonts and images, so
+# the html is self-contained (Firefox blocks file:// fonts from other
+# directories). vendor/katex keeps woff2 fonts only (~640 KB html; recipe in
+# .gitignore). markdown-preview.css sets the page in KaTeX's Computer Modern
+# so text matches the math; markdown-preview.lua highlights ```fortran as
+# free-form. The buffer content is rendered, saved or not. A <base> tag
+# points relative links at the source directory. After the
+# first preview, every save of the buffer re-renders it (reload the browser).
+
+declare-option -docstring 'command that opens the preview html' \
+    str markdown_preview_browser 'xdg-open'
+
+define-command markdown-preview -docstring 'markdown-preview: render buffer with pandoc and open it in the browser' %{
+    markdown-preview-render
+    nop %sh{
+        setsid $kak_opt_markdown_preview_browser "${TMPDIR:-/tmp}/$(basename "${kak_buffile%.*}").html" \
+            >/dev/null 2>&1 </dev/null &
+    }
+    hook -group markdown-preview buffer BufWritePost .* markdown-preview-render
+}
+
+define-command markdown-preview-stop -docstring 'markdown-preview-stop: stop re-rendering on save' %{
+    remove-hooks buffer markdown-preview
+}
+
+define-command -hidden markdown-preview-render %{
+    evaluate-commands %sh{
+        src=$(mktemp "${TMPDIR:-/tmp}/kak-mdpreview.XXXXXX")
+        printf 'evaluate-commands -no-hooks %%{ write -force %%{%s} }\n' "$src"
+        printf 'markdown-preview-pandoc %%{%s}\n' "$src"
+    }
+}
+
+define-command -hidden markdown-preview-pandoc -params 1 %{
+    evaluate-commands %sh{
+        src=$1
+        dir=$(cd "$(dirname "$kak_buffile")" 2>/dev/null && pwd) || dir=$PWD
+        name=$(basename "${kak_buffile%.*}")
+        out="${TMPDIR:-/tmp}/$name.html"
+        katex="$kak_config/vendor/katex"
+        if [ -f "$katex/katex.min.js" ]; then
+            math="--math-method=katex:file://$katex/"
+        else
+            math="--math-method=mathml"
+        fi
+        css="$kak_config/markdown-preview.css"
+        [ -f "$css" ] && css="--css=$css" || css="--variable=document-css"
+        lua="$kak_config/markdown-preview.lua"
+        [ -f "$lua" ] && lua="--lua-filter=$lua" || lua="--quiet"
+        err=$(pandoc "$src" -f markdown -t html5 --standalone --embed-resources "$math" "$css" "$lua" \
+                  --resource-path="$dir" --metadata pagetitle="$name" \
+                  -V header-includes="<base href=\"file://$dir/\">" \
+                  -o "$out" 2>&1)
+        status=$?
+        rm -f "$src"
+        if [ $status -ne 0 ]; then
+            printf 'fail %%{pandoc: %s}\n' "$(printf %s "$err" | tr '\n{}' '   ' | head -c 300)"
+        else
+            printf 'echo %%{preview: %s}\n' "$out"
+        fi
+    }
+}
+
+hook global WinSetOption filetype=markdown %{
+    map window user v ':markdown-preview<ret>' -docstring 'markdown preview (pandoc)'
+}
+
 # ─── picker (fzf in a tmux popup) ─────────────────────────────────────────────
 # bin/kak-picker runs the picker and sends the choice back. The fzf pickers
 # also send back their query, so <space>' reopens the last picker with it.
