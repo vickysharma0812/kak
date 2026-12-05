@@ -1,5 +1,6 @@
 # kak-tree-sitter user config (merged on top of `ktsctl default-config`).
-# Loaded via `kak-tree-sitter --config` in kakrc.
+# Loaded via `kak-tree-sitter --config` in kakrc, which first replaces
+# @KAK_CONFIG@ with the kak config directory (KTS does not expand ~ or $HOME).
 
 # Extra capture groups used by the Fortran queries (appended to the defaults).
 # "number" is deliberately NOT listed: the queries tag every `end` as @number,
@@ -18,10 +19,10 @@ groups = ["function.call", "keyword.repeat", "keyword.modifier", "keyword.return
 #     src/parser.c src/scanner.c -o ../../grammars/fortran.so
 # The queries started as copies of Helix's and were fixed for the new grammar.
 [grammar.fortran.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/fortran.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/fortran.so"
 
 [language.fortran.queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/fortran"
+path = "@KAK_CONFIG@/tree-sitter/queries/fortran"
 
 [language.fortran]
 remove_default_highlighter = true
@@ -43,52 +44,52 @@ remove_default_highlighter = true
 # Helix (/usr/lib/helix), as ~/.config/helix/runtime does not build them.
 
 [grammar.toml.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/toml.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/toml.so"
 
 [language.toml.queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/toml"
+path = "@KAK_CONFIG@/tree-sitter/queries/toml"
 
 # Markdown, as Helix does it: a block grammar (headings, lists, code blocks)
 # whose queries inject an inline grammar (bold, italic, code spans, links) into
 # each paragraph, and the fence's language into fenced code blocks.
 [grammar.markdown.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/markdown.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/markdown.so"
 
 [language.markdown.queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/markdown"
+path = "@KAK_CONFIG@/tree-sitter/queries/markdown"
 
 [grammar."markdown.inline".source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/markdown_inline.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/markdown_inline.so"
 
 [language."markdown.inline".queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/markdown.inline"
+path = "@KAK_CONFIG@/tree-sitter/queries/markdown.inline"
 
 # JSON (snippet files).
 [grammar.json.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/json.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/json.so"
 
 [language.json.queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/json"
+path = "@KAK_CONFIG@/tree-sitter/queries/json"
 
 [grammar.cmake.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/cmake.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/cmake.so"
 
 [language.cmake.queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/cmake"
+path = "@KAK_CONFIG@/tree-sitter/queries/cmake"
 
 [grammar.fish.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/fish.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/fish.so"
 
 [language.fish.queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/fish"
+path = "@KAK_CONFIG@/tree-sitter/queries/fish"
 
 # YAML also highlights the `---` front matter of Markdown files (the Markdown
 # queries inject it).
 [grammar.yaml.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/yaml.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/yaml.so"
 
 [language.yaml.queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/yaml"
+path = "@KAK_CONFIG@/tree-sitter/queries/yaml"
 
 # C and C++. Helix's C++ queries start with "; inherits: c", so queries/cpp
 # holds them with the C ones prepended (what Helix does with that line).
@@ -98,19 +99,19 @@ path = "/home/easifem/.config/kak/tree-sitter/queries/yaml"
 #     { cat $q/c/$f.scm; echo; grep -v '^; inherits: c$' $q/cpp/$f.scm; } > $d/$f.scm
 #   done; cp $q/c/locals.scm $d/
 [grammar.c.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/c.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/c.so"
 
 [language.c.queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/c"
+path = "@KAK_CONFIG@/tree-sitter/queries/c"
 
 [language.c]
 remove_default_highlighter = true
 
 [grammar.cpp.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/grammars/cpp.so"
+path = "@KAK_CONFIG@/tree-sitter/grammars/cpp.so"
 
 [language.cpp.queries.source.local]
-path = "/home/easifem/.config/kak/tree-sitter/queries/cpp"
+path = "@KAK_CONFIG@/tree-sitter/queries/cpp"
 
 [language.cpp]
 remove_default_highlighter = true

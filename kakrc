@@ -21,10 +21,15 @@
 # ─── tree-sitter ──────────────────────────────────────────────────────────────
 # Must come before the colorscheme: KTS resets the ts_* faces when it starts.
 # Prefer the patched copy in ~/.cargo/bin over a distro package earlier in PATH.
+# KTS takes paths in its config literally (no ~ or $HOME), so the tracked
+# kak-tree-sitter.toml writes @KAK_CONFIG@ and this fills it in per machine.
 evaluate-commands %sh{
     PATH="$HOME/.cargo/bin:$PATH"
+    kts_cfg="${XDG_CACHE_HOME:-$HOME/.cache}/kak/kak-tree-sitter.toml"
+    mkdir -p "${kts_cfg%/*}"
+    sed "s|@KAK_CONFIG@|$kak_config|g" "$kak_config/kak-tree-sitter.toml" > "$kts_cfg"
     kak-tree-sitter -dks --init "$kak_session" \
-        --config "$kak_config/kak-tree-sitter.toml" \
+        --config "$kts_cfg" \
         --with-highlighting --with-text-objects
 }
 
@@ -174,9 +179,9 @@ hook global BufCreate .*\.bib %{
 # Uses bin/scls-kak, a copy patched to accept kak-lsp's full-document updates
 # (stock scls ignores them and returns nothing). Build it with bin/build-scls-kak;
 # Helix keeps using the stock binary.
-declare-option -hidden str lsp_scls %{
+declare-option -hidden str lsp_scls %sh{ cat <<EOF
     [scls]
-    command = "/home/easifem/.config/kak/bin/scls-kak"
+    command = "$kak_config/bin/scls-kak"
     root_globs = [".git"]
     settings_section = "_"
     [scls.settings._]
@@ -187,6 +192,7 @@ declare-option -hidden str lsp_scls %{
     feature_paths = false
     feature_unicode_input = false
     feature_citations = false
+EOF
 }
 
 # zfls also runs gfortran (compiler diagnostics), fortitude (lint) and
@@ -194,8 +200,16 @@ declare-option -hidden str lsp_scls %{
 # fortitude's rules come from ~/.config/fortitude/fortitude.toml, which must
 # keep `fix = false`: with fixes on, fortitude prints the fixed source instead
 # of the diagnostics zfls reads.
+# Where the easifem sources and builds live; zfls reads them. Override per
+# machine in local.kak (e.g. Dropbox lives in ~/Library/CloudStorage on macOS).
+declare-option str easifem_src %sh{ echo "$HOME/Dropbox/easifem" }
+declare-option str easifem_home %sh{ echo "$HOME/.easifem/easifem" }
+
 hook global BufSetOption filetype=fortran %{
-    set-option buffer lsp_servers %{
+    evaluate-commands %sh{
+        src=$kak_opt_easifem_src inst=$kak_opt_easifem_home
+        cat <<EOF
+set-option buffer lsp_servers %{
         [zfls]
         root_globs = ["fpm.toml", ".fortls", ".git", "CMakeLists.txt"]
         args = [
@@ -207,26 +221,28 @@ hook global BufSetOption filetype=fortran %{
             "--incremental_sync",
             "--prefer_implementation",
             "--include_dirs",
-            "/home/easifem/Dropbox/easifem/base/src/submodules/include/",
-            "/home/easifem/Dropbox/easifem/classes/src/submodules/include/",
-            "/home/easifem/Dropbox/easifem/elasticity/src/submodules/include/",
+            "$src/base/src/submodules/include/",
+            "$src/classes/src/submodules/include/",
+            "$src/elasticity/src/submodules/include/",
             "--recursion_limit", "1000",
             "--source_dirs",
-            "/home/easifem/Dropbox/easifem/base/src/**",
-            "/home/easifem/Dropbox/easifem/classes/src/**",
-            "/home/easifem/Dropbox/easifem/seepage/src/**",
-            "/home/easifem/Dropbox/easifem/oneDimElasticity/src/**",
-            "/home/easifem/Dropbox/easifem/elasticity/src/**",
-            "/home/easifem/Dropbox/easifem/sdof/src/**",
-            "/home/easifem/.easifem/easifem/src/tomlf/src/**",
+            "$src/base/src/**",
+            "$src/classes/src/**",
+            "$src/seepage/src/**",
+            "$src/oneDimElasticity/src/**",
+            "$src/elasticity/src/**",
+            "$src/sdof/src/**",
+            "$inst/src/tomlf/src/**",
             "--compiler_diagnostics", "gfortran",
             "--compiler_no_dependencies",
-            "--compiler_args=-cpp -Wall -Wunused-variable -Wunused-dummy-argument -Wno-c-binding-type -Wno-missing-include-dirs -DDEBUG_VER -DUSE_SuperLU -DUSE_LUA -DUSE_LIS -I/home/easifem/.easifem/easifem/build/base/include/ -I/home/easifem/.easifem/easifem/build/classes/include/ -I/home/easifem/.easifem/easifem/build/diffusion/include/ -I/home/easifem/.easifem/easifem/build/seepage/include/ -I/home/easifem/.easifem/easifem/build/oneDimElasticity/include/ -I/home/easifem/.easifem/easifem/build/elasticity/include/ -I/home/easifem/.easifem/easifem/build/sdof/include/ -I/home/easifem/.easifem/easifem/install/tomlf/include/toml-f/modules/ -I/home/easifem/.easifem/easifem/install/lapack95/include/",
+            "--compiler_args=-cpp -Wall -Wunused-variable -Wunused-dummy-argument -Wno-c-binding-type -Wno-missing-include-dirs -DDEBUG_VER -DUSE_SuperLU -DUSE_LUA -DUSE_LIS -I$inst/build/base/include/ -I$inst/build/classes/include/ -I$inst/build/diffusion/include/ -I$inst/build/seepage/include/ -I$inst/build/oneDimElasticity/include/ -I$inst/build/elasticity/include/ -I$inst/build/sdof/include/ -I$inst/install/tomlf/include/toml-f/modules/ -I$inst/install/lapack95/include/",
             "--fortitude",
             "--formatter", "fprettify",
-            "--formatter_path", "/home/easifem/.cargo/bin/fprettier",
-            "--formatter_args=--config=/home/easifem/.config/fprettier/fprettier.toml",
+            "--formatter_path", "$HOME/.cargo/bin/fprettier",
+            "--formatter_args=--config=$HOME/.config/fprettier/fprettier.toml",
         ]
+}
+EOF
     }
     set-option -add buffer lsp_servers %opt{lsp_scls}
 }
@@ -544,12 +560,15 @@ map global user = ':format-smart<ret>' -docstring 'format buffer'
 # first preview, every save of the buffer re-renders it (reload the browser).
 
 declare-option -docstring 'command that opens the preview html' \
-    str markdown_preview_browser 'xdg-open'
+    str markdown_preview_browser %sh{
+        [ "$(uname)" = Darwin ] && echo open || echo xdg-open }
 
 define-command markdown-preview -docstring 'markdown-preview: render buffer with pandoc and open it in the browser' %{
     markdown-preview-render
     nop %sh{
-        setsid $kak_opt_markdown_preview_browser "${TMPDIR:-/tmp}/$(basename "${kak_buffile%.*}").html" \
+        # setsid is Linux-only; macOS's open returns at once anyway
+        command -v setsid >/dev/null && detach=setsid || detach=
+        $detach $kak_opt_markdown_preview_browser "${TMPDIR:-/tmp}/$(basename "${kak_buffile%.*}").html" \
             >/dev/null 2>&1 </dev/null &
     }
     hook -group markdown-preview buffer BufWritePost .* markdown-preview-render
@@ -1352,3 +1371,8 @@ define-command -hidden gitsigns-show %{
     try %{ remove-highlighter window/git-diff }
     try %{ add-highlighter window/gitsigns flag-lines Default gitsigns_flags }
 }
+
+# ─── per-machine settings ─────────────────────────────────────────────────────
+# local.kak is not tracked: options that differ between machines go there
+# (easifem_src, easifem_home, colorscheme, ...).
+try %{ source "%val{config}/local.kak" }

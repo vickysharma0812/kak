@@ -107,12 +107,47 @@ with Homebrew. Without it the user `autoload/` hides the standard library and
 kakrc stops early. On Arch, `~/.cargo/bin` is put first when starting
 kak-tree-sitter, so the patched build wins over the pacman package.
 
+## Several machines (Linux and macOS)
+
+The same repo runs on Arch Linux and macOS. Nothing tracked names a home
+directory:
+
+- `kakrc` builds paths from `$HOME` and `$kak_config`. The zfls paths come from
+  two options, `easifem_src` (default `$HOME/Dropbox/easifem`) and
+  `easifem_home` (default `$HOME/.easifem/easifem`).
+- kak-tree-sitter does not expand `~` or `$HOME` in its config, so
+  `kak-tree-sitter.toml` writes `@KAK_CONFIG@`. At startup kakrc fills it in
+  and passes the result, `~/.cache/kak/kak-tree-sitter.toml`, to
+  kak-tree-sitter. Edit the tracked file, not the copy.
+- Clipboard (`pbcopy`, `wl-copy` or `xclip`) and the markdown-preview opener
+  (`open` or `xdg-open`) are picked per system.
+- `local.kak` (not tracked) is sourced last, if it exists. It holds the
+  settings that differ per machine.
+
+To set up a new machine:
+
+1. Clone the repo and run `bin/build-scls-kak` (see [Install](#install)).
+2. Point `autoload/standard-library` at that system's Kakoune autoload directory.
+3. Create `local.kak` if the defaults don't fit. On macOS, Dropbox usually lives
+   in `~/Library/CloudStorage`:
+   ```kak
+   set-option global easifem_src "/Users/<you>/Library/CloudStorage/Dropbox/easifem"
+   ```
+4. Build the grammars in `tree-sitter/grammars/` on that machine. They are
+   native libraries (ELF on Linux, Mach-O on macOS), so they are not in git
+   and can't be copied between systems. Keep the `.so` names on macOS too:
+   kak-tree-sitter loads them by path, whatever the extension.
+5. Rebuild the patched kak-tree-sitter and kakoune-lsp from `patches/` (see
+   [docs/kakoune-guide.md](docs/kakoune-guide.md#patched-tools)).
+6. Install the tools listed under [Requirements](#requirements). On macOS, use Homebrew.
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `kakrc` | main config |
-| `kak-tree-sitter.toml` | kak-tree-sitter config (Fortran from `tree-sitter/`; TOML, Markdown, CMake, JSON, fish and YAML grammars from Helix) |
+| `local.kak` | per-machine settings, sourced last (not tracked) |
+| `kak-tree-sitter.toml` | kak-tree-sitter config, with `@KAK_CONFIG@` for the config directory (Fortran from `tree-sitter/`; TOML, Markdown, CMake, JSON, fish and YAML grammars from Helix) |
 | `tree-sitter/queries/fortran/` | Fortran queries (from Helix's, fixed for the upstream grammar) |
 | `autoload/fortran.kak` | Fortran filetype and indentation |
 | `colors/gruvbox.kak` | default theme (Helix's gruvbox), including tree-sitter faces |
