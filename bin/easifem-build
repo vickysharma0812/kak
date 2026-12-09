@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build and install an easifem package in the background, then report to
-# Kakoune (and as a macOS notification). With "install", skip the build step.
+# Kakoune (and as a desktop notification). With "install" as the last argument
+# only the install step runs, without "easifem dev" first.
 # usage: easifem-build <session> <client> <pkg> [install]
 # The full output goes to ~/.cache/easifem/easifem-build-<pkg>-log.txt.
 
@@ -10,10 +11,14 @@ log=$logdir/easifem-build-$pkg-log.txt
 pidfile=$logdir/easifem-build-$pkg.pid
 mkdir -p "$logdir"
 
+# Kakoune's working directory may have been deleted and recreated (a clean,
+# a checkout, Dropbox); the inherited one is then dead and easifem fails with
+# "getwd: no such file or directory". Re-enter it by name, or go home.
+cd -- "$PWD" 2>/dev/null || cd "$HOME"
+
 # Quote a string for Kakoune ('...' with doubled single quotes).
 kq() { local q="'"; printf "'%s'" "${1//$q/$q$q}"; }
 send() { printf 'evaluate-commands -try-client %s -- %s\n' "$client" "$(kq "$1")" | kak -p "$session"; }
-# notify() { osascript -e "display notification \"$1\" with title \"easifem\"" >/dev/null 2>&1; }
 notify() {
     if command -v osascript >/dev/null; then
         osascript -e "display notification \"$1\" with title \"easifem\"" >/dev/null 2>&1
@@ -22,8 +27,16 @@ notify() {
     fi
 }
 
+if [ "$mode" = install ]; then
+    header="easifem install $pkg"
+    success="installed"
+else
+    header="easifem dev $pkg && easifem install $pkg"
+    success="built and installed"
+fi
+
 if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-    send "echo -markup {Error}easifem: $pkg is already building or installing"
+    send "echo -markup {Error}easifem: $pkg is already building"
     exit 0
 fi
 echo $$ >"$pidfile"
@@ -31,11 +44,10 @@ trap 'rm -f "$pidfile"' EXIT
 
 start=$(date +%s)
 {
+    echo "# $header   ($(date '+%Y-%m-%d %H:%M:%S'))"
     if [ "$mode" = install ]; then
-        echo "# easifem install $pkg --no-download  ($(date '+%Y-%m-%d %H:%M:%S'))"
         easifem install "$pkg" --no-download --verbose
     else
-        echo "# easifem dev $pkg && easifem install $pkg --no-download  ($(date '+%Y-%m-%d %H:%M:%S'))"
         easifem dev "$pkg" --verbose && easifem install "$pkg" --no-download --verbose
     fi
 } >"$log" 2>&1
@@ -45,9 +57,8 @@ took="$((secs / 60))m $((secs % 60))s"
 echo "# finished: exit $status ($took)" >>"$log"
 
 if [ $status -eq 0 ]; then
-    if [ "$mode" = install ]; then done=installed; else done="built and installed"; fi
-    send "info -title easifem $(kq "$pkg: $done ($took)")"
-    notify "$pkg: $done ($took)"
+    send "info -title easifem $(kq "$pkg: $success ($took)")"
+    notify "$pkg: $success ($took)"
 else
     # Show the first compiler errors (file name only), or the end of the log.
     errors=$("$(dirname "$0")/easifem-errors" "$log")

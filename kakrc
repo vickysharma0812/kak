@@ -2,32 +2,48 @@
 # Old config: kakrc.bak-2026-10-27
 #
 # Leader is <space> (Kakoune's user mode), like Helix's space mode.
-#   <space>f  broot (root)   <space>F  broot (here)    <space>E  files
-#   <space>/  live grep      <space>,  buffer picker   <space>h  git hunks / blame
-#   <space>e  yazi
+#   <space>F  files          <space>/  live grep       <space>,  buffer picker
+#   <space>e  yazi           <space>f  broot
 #   <space>b  buffer mode    gn / gp   next / prev buffer   ga  last buffer
 #   <space>s  goto symbol    <space>S  workspace syms  <space>d  diagnostics picker
 #   <space>D  diagnostics list (buffer)  <space>?  command palette  <space>'  last picker
 #   <space>a  code action    <space>r  rename          <space>k  hover
 #   <space>=  format         <space>c  comment         <space>t  tree-sitter
 #   <space>l  all LSP cmds (l s goto symbol, l S symbol list)
-#   <space>j  jjui           <space>J  jjdiff          <space>g  tuicr
-#   <space>G  tuicrdiff (uncommitted)          <space>+  easifem build/test
-#   :vs / :hs [file]  split right / below (tmux or Rex)   <space>w  window: h/j/k/l move, v/s split, q close
+#   <space>g  lazygit        <space>G  tuicr         <space>+  easifem build/test
+#   <space>j  jjui           <space>J  jjdiff
+#   <space>w  tmux panes (h/j/k/l move, v/s split, q close)
+#   :vertical-split / :horizontal-split [file]  new client in a tmux split
 #   gd / gr / gy             definition / references / type definition
 #   m         match / surround (mm ms mr md mi ma), as in Helix
 #   gw        jump to a word by its two-letter label, as in Helix
 
 # ─── tree-sitter ──────────────────────────────────────────────────────────────
 # Must come before the colorscheme: KTS resets the ts_* faces when it starts.
+# Prefer the patched copy in ~/.cargo/bin over a distro package earlier in PATH.
+# KTS takes paths in its config literally (no ~ or $HOME), so the tracked
+# kak-tree-sitter.toml writes @KAK_CONFIG@ and this fills it in per machine.
 evaluate-commands %sh{
+    PATH="$HOME/.cargo/bin:$PATH"
+    kts_cfg="${XDG_CACHE_HOME:-$HOME/.cache}/kak/kak-tree-sitter.toml"
+    mkdir -p "${kts_cfg%/*}"
+    sed "s|@KAK_CONFIG@|$kak_config|g" "$kak_config/kak-tree-sitter.toml" > "$kts_cfg"
     kak-tree-sitter -dks --init "$kak_session" \
-        --config "$kak_config/kak-tree-sitter.toml" \
+        --config "$kts_cfg" \
         --with-highlighting --with-text-objects
 }
 
-# Themes in colors/: gruvbox (as Ghostty, tmux and fzf) or catppuccin-mocha.
-# Switch for the session with :colorscheme <name>, or change the line below.
+# FIFO buffers (kak-lsp's *hover*) get their filetype while still empty, so KTS
+# parses nothing and, without key presses there, never re-parses. Re-parse once
+# the FIFO is done so hover docs get Markdown + Fortran highlighting.
+hook global BufCloseFifo .* %{
+    evaluate-commands %sh{
+        [ -n "$kak_opt_tree_sitter_lang" ] && echo tree-sitter-buffer-update
+    }
+}
+
+# Themes in colors/: gruvbox (as Helix) or catppuccin-mocha. Switch for the
+# session with :colorscheme <name>, or change the line below to keep it.
 colorscheme gruvbox
 # colorscheme catppuccin-mocha
 
@@ -53,6 +69,40 @@ map global normal /     '/(?i)'
 map global normal ?     '?(?i)'
 map global normal <a-/> '<a-/>(?i)'
 map global normal <a-?> '<a-?>(?i)'
+
+# n / N / <a-n> / <a-N> stop at the end (or start) of the buffer instead of
+# wrapping around, like Vim's `nowrapscan`. Each jump of a count (3n) is first
+# tried in a draft; if one wraps, the selections stay put and it says so.
+declare-option -hidden str search_before
+define-command -hidden search-nowrap -params 2 %{
+    evaluate-commands -draft %sh{
+        n=$2; [ "$n" -gt 0 ] || n=1
+        while [ $n -gt 0 ]; do printf "search-nowrap-step '%s'\n" "$1"; n=$((n - 1)); done
+    }
+    execute-keys %sh{ [ "$2" -gt 0 ] && printf %s "$2"; printf %s "$1" }
+}
+# One jump; fails if the new main selection is not past the old one.
+define-command -hidden search-nowrap-step -params 1 %{
+    set-option window search_before %val{selection_desc}
+    execute-keys %arg{1}
+    evaluate-commands %sh{
+        pos() { echo $(( ${1%.*} * 1000000 + ${1#*.} )); }   # line.col -> number
+        span() {   # selection desc -> "start end"
+            a=$(pos "${1%,*}") b=$(pos "${1#*,}")
+            if [ $a -le $b ]; then echo "$a $b"; else echo "$b $a"; fi
+        }
+        set -- "$1" $(span "$kak_opt_search_before") $(span "$kak_selection_desc")
+        old_cur=$(pos "${kak_opt_search_before#*,}")
+        case $1 in
+            '<a-n>'|'<a-N>') [ "$5" -ge "$2" ] && echo "fail 'search hit TOP: no earlier match'" ;;
+            *)               [ "$4" -le "$old_cur" ] && echo "fail 'search hit BOTTOM: no later match'" ;;
+        esac
+    }
+}
+map global normal n     ': search-nowrap n %val{count}<ret>'     -docstring 'next match (no wrap)'
+map global normal N     ': search-nowrap N %val{count}<ret>'     -docstring 'add next match (no wrap)'
+map global normal <a-n> ': search-nowrap <lt>a-n<gt> %val{count}<ret>' -docstring 'previous match (no wrap)'
+map global normal <a-N> ': search-nowrap <lt>a-N<gt> %val{count}<ret>' -docstring 'add previous match (no wrap)'
 
 # Helix's x: select the line; pressed again on whole lines, add the next line.
 # A count selects that many lines (3x). X is Kakoune's x (to line bounds only).
@@ -86,26 +136,36 @@ hook global InsertChar \t %{ execute-keys -draft h@ }
 # trim trailing whitespace on save
 hook global BufWritePre .* %{ try %{ execute-keys -draft '%s\h+$<ret>d' } }
 
-# ─── clipboard (macOS) ────────────────────────────────────────────────────────
-# pbcopy runs in the background so yanks and deletes never wait on it
+# ─── clipboard ────────────────────────────────────────────────────────────────
+# pbcopy/pbpaste on macOS, wl-copy/wl-paste on Wayland, xclip on X11.
+declare-option -hidden str clip_copy %sh{
+    if command -v pbcopy >/dev/null; then echo pbcopy
+    elif [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then echo wl-copy
+    else echo 'xclip -selection clipboard'; fi
+}
+declare-option -hidden str clip_paste %sh{
+    if command -v pbpaste >/dev/null; then echo pbpaste
+    elif [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then echo 'wl-paste --no-newline'
+    else echo 'xclip -selection clipboard -o'; fi
+}
+# the copy runs in the background so yanks and deletes never wait on it
 hook global RegisterModified '"' %{ nop %sh{
-    { printf %s "$kak_main_reg_dquote" | pbcopy; } >/dev/null 2>&1 </dev/null &
+    { printf %s "$kak_main_reg_dquote" | $kak_opt_clip_copy; } >/dev/null 2>&1 </dev/null &
 } }
-map global user p '!pbpaste<ret>'     -docstring 'paste after from clipboard'
-map global user P '<a-!>pbpaste<ret>' -docstring 'paste before from clipboard'
+map global user p '<a-!>$kak_opt_clip_paste<ret>' -docstring 'paste after from clipboard'
+map global user P '!$kak_opt_clip_paste<ret>'     -docstring 'paste before from clipboard'
 
 # ─── LSP ──────────────────────────────────────────────────────────────────────
 # Same servers as ~/.config/helix/languages.toml.
 evaluate-commands %sh{ kak-lsp }
-# Ask for code actions only on <space>a, like Helix. Polling them on every idle
-# makes fortitude return an error whenever it thinks the file has a syntax error.
+# Ask for code actions only on <space>a, like Helix (no request on every idle).
 set-option global lsp_auto_show_code_actions false
 # Show the signature of the call being typed, like Helix's auto-signature-help.
 lsp-auto-signature-help-enable
 remove-hooks global lsp-filetype-.*   # drop kak-lsp's defaults; ours are below
 
 # Extra filetype detection to match Helix's file-types.
-hook global BufCreate .*\.(qmd|mdx) %{ set-option buffer filetype markdown }
+hook global BufCreate .*\.(qmd|livemd|mdx|mkdn|mdwn|mdown|markdn|mdtxt|mdtext|workbook) %{ set-option buffer filetype markdown }
 hook global BufCreate .*/PULLREQ_EDITMSG %{ set-option buffer filetype markdown }
 hook global BufCreate .*\.(ins|Rd|bbx|cbx) %{ set-option buffer filetype latex }
 hook global BufCreate .*\.bib %{
@@ -119,9 +179,9 @@ hook global BufCreate .*\.bib %{
 # Uses bin/scls-kak, a copy patched to accept kak-lsp's full-document updates
 # (stock scls ignores them and returns nothing). Build it with bin/build-scls-kak;
 # Helix keeps using the stock binary.
-declare-option -hidden str lsp_scls %{
+declare-option -hidden str lsp_scls %sh{ cat <<EOF
     [scls]
-    command = "/Users/easifem/.config/kak/bin/scls-kak"
+    command = "$kak_config/bin/scls-kak"
     root_globs = [".git"]
     settings_section = "_"
     [scls.settings._]
@@ -132,14 +192,24 @@ declare-option -hidden str lsp_scls %{
     feature_paths = false
     feature_unicode_input = false
     feature_citations = false
+EOF
 }
 
-hook global BufSetOption filetype=fortran %{
-    set-option buffer lsp_servers %{
-        # gfortran diagnostics via ~/.config/efm-langserver/config.yaml
-        [efm-langserver]
-        root_globs = [".git"]
+# zfls also runs gfortran (compiler diagnostics), fortitude (lint) and
+# fprettier (formatting, in place of fprettify, which takes the same stdin).
+# fortitude's rules come from ~/.config/fortitude/fortitude.toml, which must
+# keep `fix = false`: with fixes on, fortitude prints the fixed source instead
+# of the diagnostics zfls reads.
+# Where the easifem sources and builds live; zfls reads them. Override per
+# machine in local.kak (e.g. Dropbox lives in ~/Library/CloudStorage on macOS).
+declare-option str easifem_src %sh{ echo "$HOME/Dropbox/easifem" }
+declare-option str easifem_home %sh{ echo "$HOME/.easifem/easifem" }
 
+hook global BufSetOption filetype=fortran %{
+    evaluate-commands %sh{
+        src=$kak_opt_easifem_src inst=$kak_opt_easifem_home
+        cat <<EOF
+set-option buffer lsp_servers %{
         [zfls]
         root_globs = ["fpm.toml", ".fortls", ".git", "CMakeLists.txt"]
         args = [
@@ -149,27 +219,30 @@ hook global BufSetOption filetype=fortran %{
             "--hover_language", "fortran",
             "--use_signature_help",
             "--incremental_sync",
+            "--prefer_implementation",
+            "--include_dirs",
+            "$src/base/src/submodules/include/",
+            "$src/classes/src/submodules/include/",
+            "$src/elasticity/src/submodules/include/",
             "--recursion_limit", "1000",
             "--source_dirs",
-            "/Users/easifem/Dropbox/easifem/base/src/**",
-            "/Users/easifem/Dropbox/easifem/classes/src/**",
-            "/Users/easifem/Dropbox/easifem/seepage/src/**",
-            "/Users/easifem/Dropbox/easifem/oneDimElasticity/src/**",
-            "/Users/easifem/Dropbox/easifem/elasticity/src/**",
-            "/Users/easifem/Dropbox/easifem/sdof/src/**",
-            "/Users/easifem/.easifem/easifem/src/tomlf/src/**",
-            "/Users/easifem/.easifem/easifem/src/tomlf/src/tomlf/**",
+            "$src/base/src/**",
+            "$src/classes/src/**",
+            "$src/seepage/src/**",
+            "$src/oneDimElasticity/src/**",
+            "$src/elasticity/src/**",
+            "$src/sdof/src/**",
+            "$inst/src/tomlf/src/**",
+            "--compiler_diagnostics", "gfortran",
+            "--compiler_no_dependencies",
+            "--compiler_args=-cpp -Wall -Wunused-variable -Wunused-dummy-argument -Wno-c-binding-type -Wno-missing-include-dirs -DDEBUG_VER -DUSE_SuperLU -DUSE_LUA -DUSE_LIS -I$inst/build/base/include/ -I$inst/build/classes/include/ -I$inst/build/diffusion/include/ -I$inst/build/seepage/include/ -I$inst/build/oneDimElasticity/include/ -I$inst/build/elasticity/include/ -I$inst/build/sdof/include/ -I$inst/install/tomlf/include/toml-f/modules/ -I$inst/install/lapack95/include/",
+            "--fortitude",
+            "--formatter", "fprettify",
+            "--formatter_path", "$HOME/.cargo/bin/fprettier",
+            "--formatter_args=--config=$HOME/.config/fprettier/fprettier.toml",
         ]
-
-        # Lint rules come from the project's config file (fortitude.toml,
-        # .fortitude.toml, [extra.fortitude] in fpm.toml, or pyproject.toml);
-        # projects without one get fortitude's defaults.
-        [fortitude]
-        root_globs = ["fortitude.toml", ".fortitude.toml", "fpm.toml", ".git", "CMakeLists.txt"]
-        args = ["server"]
-        settings_section = "_"
-        [fortitude.settings._.settings]
-        configurationPreference = "filesystemFirst"
+}
+EOF
     }
     set-option -add buffer lsp_servers %opt{lsp_scls}
 }
@@ -183,28 +256,32 @@ hook global BufSetOption filetype=cmake %{
     set-option -add buffer lsp_servers %opt{lsp_scls}
 }
 
-# JSON (e.g. the snippet files): checks the syntax as you type, and formats
-# (provideFormatter), as Helix does with the same server.
-hook global BufSetOption filetype=json %{
+# C and C++: clangd. It reads compile flags from compile_commands.json (CMake:
+# -DCMAKE_EXPORT_COMPILE_COMMANDS=ON, then link or copy it to the project root)
+# or compile_flags.txt; a .clangd file tunes it per project. clang-tidy checks
+# come from the project's .clang-tidy.
+hook global BufSetOption filetype=(c|cpp) %{
     set-option buffer lsp_servers %{
-        [vscode-json-language-server]
-        root_globs = ["package.json", ".git"]
-        args = ["--stdio"]
-        settings_section = "_"
-        [vscode-json-language-server.settings._]
-        provideFormatter = true
-        json.format.enable = true
-        json.validate.enable = true
+        [clangd]
+        root_globs = ["compile_commands.json", "compile_flags.txt", ".clangd", "CMakeLists.txt", ".git"]
+        args = [
+            "--background-index",
+            "--clang-tidy",
+            "--completion-style=detailed",
+            "--header-insertion=never",
+            "--function-arg-placeholders=0",
+        ]
     }
+    set-option -add buffer lsp_servers %opt{lsp_scls}
 }
 
 hook global BufSetOption filetype=toml %{
     set-option buffer lsp_servers %{
         [taplo]
-        root_globs = [ ".git"]
+        root_globs = [".git"]
         args = ["lsp", "stdio"]
         [tombi]
-        root_globs = [ "tombi.toml", "pyproject.toml", ".git"]
+        root_globs = ["tombi.toml", "pyproject.toml", ".git"]
         args = ["lsp"]
     }
 }
@@ -249,15 +326,55 @@ hook global BufSetOption filetype=bibtex %{
     set-option -add buffer lsp_servers %opt{lsp_scls}
 }
 
-hook global WinSetOption filetype=(fortran|cmake|toml|latex|bibtex|json) %{
-    lsp-enable-window
-    # no breadcrumbs (Helix has none): saves a documentSymbol request per idle
-    remove-hooks window lsp-breadcrumbs
-    lsp-inlay-diagnostics-enable window
-    lsp-inlay-hints-enable window
+hook global WinSetOption filetype=(fortran|cmake|c|cpp|toml|latex|bibtex) %{
+    # A window that changes filetype and comes back is already set up; skip it,
+    # but keep any other failure visible in *debug*.
+    try %{
+        lsp-enable-window
+        # no breadcrumbs (Helix has none): saves a documentSymbol request per idle
+        remove-hooks window lsp-breadcrumbs
+        lsp-inlay-diagnostics-enable window
+        lsp-inlay-hints-enable window
+    } catch %{
+        evaluate-commands %sh{
+            case $kak_error in
+                *'already enabled'*) ;;
+                *) echo 'echo -debug "lsp setup: %val{error}"' ;;
+            esac
+        }
+    }
 }
 
+# lsp-workspace-symbol-incr sends its queries from the *symbols* buffer, and
+# kak-lsp refuses to send from a window without LSP enabled (silently: the
+# command wraps it in a try). Above we only enable LSP in source windows.
+hook global WinCreate \*symbols\* %{ set-option window lsp_fail_if_disabled nop }
+
 set-option global lsp_hover_max_info_lines 30
+
+# easidoc: toggle a docs pane, a tmux split to the right running a second
+# client named "docs" that shows the *hover* buffer for the cursor as it moves
+# (scrollable and highlighted, unlike the <space>k popup). Closing the pane by
+# hand also turns auto-hover off.
+define-command easidoc -docstring 'easidoc: toggle a docs pane (tmux split) with hover info for the cursor' %{
+    evaluate-commands %sh{
+        case " $kak_client_list " in
+            *" docs "*) echo 'evaluate-commands -client docs quit' ;;
+            *)          echo 'easidoc-open' ;;
+        esac
+    }
+}
+
+define-command -hidden easidoc-open %{
+    set-option global docsclient docs
+    # -d keeps the focus in this pane.
+    tmux-terminal-impl 'split-window -h -d -l 45%' kak -c %val{session} -e 'rename-client docs'
+    lsp-auto-hover-buffer-enable
+    hook -once -group easidoc global ClientClose docs %{
+        lsp-auto-hover-buffer-disable
+        set-option global docsclient ''
+    }
+}
 
 map global user l ':enter-user-mode lsp<ret>'           -docstring 'LSP mode'
 map global user k ':lsp-hover<ret>'                     -docstring 'hover'
@@ -391,9 +508,7 @@ map global insert <tab> '<a-;>:snippet-next<ret>' \
 # `format-smart` picks whichever applies; it runs on save and on <space>=.
 declare-option str lsp_format_server ''
 
-hook global WinSetOption filetype=fortran %{
-    set-option window formatcmd 'fprettier --config=/Users/easifem/.config/fprettier/fprettier.toml'
-}
+hook global WinSetOption filetype=fortran %{ set-option window lsp_format_server zfls }
 hook global WinSetOption filetype=cmake %{
     set-option window formatcmd 'gersemi --quiet -'
 }
@@ -403,9 +518,14 @@ hook global WinSetOption filetype=markdown %{
 hook global WinSetOption filetype=bibtex %{
     set-option window formatcmd 'bibtex-tidy - --curly --drop-all-caps --remove-empty-fields --sort-fields --sort=year,author,id --strip-enclosing-braces --trailing-commas'
 }
+# clang-format finds the project's .clang-format from the file's path. With
+# none, --fallback-style=none leaves the code as it is, so format-on-save never
+# restyles a project that has no clang-format setup.
+hook global WinSetOption filetype=(c|cpp) %{
+    set-option window formatcmd "clang-format --fallback-style=none --assume-filename='%val{buffile}'"
+}
 hook global WinSetOption filetype=toml     %{ set-option window lsp_format_server taplo }
 hook global WinSetOption filetype=latex    %{ set-option window lsp_format_server texlab }
-hook global WinSetOption filetype=json     %{ set-option window lsp_format_server vscode-json-language-server }
 
 define-command format-smart -docstring 'format the buffer (formatcmd or LSP)' %{
     evaluate-commands %sh{
@@ -419,7 +539,7 @@ define-command format-smart -docstring 'format the buffer (formatcmd or LSP)' %{
     }
 }
 
-hook global WinSetOption filetype=(fortran|cmake|bibtex|toml|markdown|latex|json) %{
+hook global WinSetOption filetype=(fortran|cmake|c|cpp|bibtex|toml|markdown|latex) %{
     hook -group format-on-save window BufWritePre .* %{
         try %{ format-smart } catch %{ echo -debug "format: %val{error}" }
     }
@@ -427,27 +547,105 @@ hook global WinSetOption filetype=(fortran|cmake|bibtex|toml|markdown|latex|json
 }
 map global user = ':format-smart<ret>' -docstring 'format buffer'
 
-# ─── picker (in a tmux popup or a Rex floating pane) ─────────────────────────
+# ─── markdown preview (pandoc → html in $TMPDIR) ─────────────────────────────
+# foo.md renders to ${TMPDIR:-/tmp}/foo.html. Math uses the KaTeX copy in
+# vendor/katex (offline); without it pandoc falls back to MathML, which also
+# needs no network. --embed-resources inlines KaTeX, its fonts and images, so
+# the html is self-contained (Firefox blocks file:// fonts from other
+# directories). vendor/katex keeps woff2 fonts only (~640 KB html; recipe in
+# .gitignore). markdown-preview.css sets the page in KaTeX's Computer Modern
+# so text matches the math; markdown-preview.lua highlights ```fortran as
+# free-form. The buffer content is rendered, saved or not. A <base> tag
+# points relative links at the source directory. After the
+# first preview, every save of the buffer re-renders it (reload the browser).
+
+declare-option -docstring 'command that opens the preview html' \
+    str markdown_preview_browser %sh{
+        [ "$(uname)" = Darwin ] && echo open || echo xdg-open }
+
+define-command markdown-preview -docstring 'markdown-preview: render buffer with pandoc and open it in the browser' %{
+    markdown-preview-render
+    nop %sh{
+        # setsid is Linux-only; macOS's open returns at once anyway
+        command -v setsid >/dev/null && detach=setsid || detach=
+        $detach $kak_opt_markdown_preview_browser "${TMPDIR:-/tmp}/$(basename "${kak_buffile%.*}").html" \
+            >/dev/null 2>&1 </dev/null &
+    }
+    hook -group markdown-preview buffer BufWritePost .* markdown-preview-render
+}
+
+define-command markdown-preview-stop -docstring 'markdown-preview-stop: stop re-rendering on save' %{
+    remove-hooks buffer markdown-preview
+}
+
+define-command -hidden markdown-preview-render %{
+    evaluate-commands %sh{
+        src=$(mktemp "${TMPDIR:-/tmp}/kak-mdpreview.XXXXXX")
+        printf 'evaluate-commands -no-hooks %%{ write -force %%{%s} }\n' "$src"
+        printf 'markdown-preview-pandoc %%{%s}\n' "$src"
+    }
+}
+
+define-command -hidden markdown-preview-pandoc -params 1 %{
+    evaluate-commands %sh{
+        src=$1
+        dir=$(cd "$(dirname "$kak_buffile")" 2>/dev/null && pwd) || dir=$PWD
+        name=$(basename "${kak_buffile%.*}")
+        out="${TMPDIR:-/tmp}/$name.html"
+        katex="$kak_config/vendor/katex"
+        if [ -f "$katex/katex.min.js" ]; then
+            math="--math-method=katex:file://$katex/"
+        else
+            math="--math-method=mathml"
+        fi
+        css="$kak_config/markdown-preview.css"
+        [ -f "$css" ] && css="--css=$css" || css="--variable=document-css"
+        lua="$kak_config/markdown-preview.lua"
+        [ -f "$lua" ] && lua="--lua-filter=$lua" || lua="--quiet"
+        err=$(pandoc "$src" -f markdown -t html5 --standalone --embed-resources "$math" "$css" "$lua" \
+                  --resource-path="$dir" --metadata pagetitle="$name" \
+                  -V header-includes="<base href=\"file://$dir/\">" \
+                  -o "$out" 2>&1)
+        status=$?
+        rm -f "$src"
+        if [ $status -ne 0 ]; then
+            printf 'fail %%{pandoc: %s}\n' "$(printf %s "$err" | tr '\n{}' '   ' | head -c 300)"
+        else
+            printf 'echo %%{preview: %s}\n' "$out"
+        fi
+    }
+}
+
+hook global WinSetOption filetype=markdown %{
+    map window user v ':markdown-preview<ret>' -docstring 'markdown preview (pandoc)'
+}
+
+# ─── picker (fzf in a tmux popup) ─────────────────────────────────────────────
 # bin/kak-picker runs the picker and sends the choice back. The fzf pickers
 # also send back their query, so <space>' reopens the last picker with it.
-# Picker UI: tv (television, uses its own config and theme) or fzf; switch with
-# :set-option global picker_tool fzf
-declare-option -docstring 'picker UI: tv or fzf' str picker_tool tv
 declare-option -hidden str picker_last
 declare-option -hidden str picker_query
 declare-option -hidden bool picker_resuming false
 define-command -hidden -params 1.. picker-popup %{
     set-option global picker_last %arg{1}
-    evaluate-commands %sh{ [ "$kak_opt_picker_resuming" = true ] || echo "set-option global picker_query ''" }
+    nop %sh{
+        q=; [ "$kak_opt_picker_resuming" = true ] && q=$kak_opt_picker_query
+        # tmux's environment lacks EDITOR; yazi needs it (bulk rename, `edit`).
+        # FZF_DEFAULT_OPTS (fzf colours) comes from the shell that started
+        # Kakoune, not from tmux's copy, which can be stale.
+        tmux display-popup -E -w 90% -h 85% -d "$PWD" -e "KAK_PICKER_QUERY=$q" \
+            ${EDITOR:+-e "EDITOR=$EDITOR"} \
+            ${FZF_DEFAULT_OPTS:+-e "FZF_DEFAULT_OPTS=$FZF_DEFAULT_OPTS"} \
+            "$kak_config/bin/kak-picker" "$kak_session" "$kak_client" "$@" \
+            >/dev/null 2>&1 </dev/null &
+    }
     set-option global picker_resuming false
-    popup-run 90 85 "KAK_PICKER_QUERY=%opt{picker_query}" "KAK_PICKER_TOOL=%opt{picker_tool}" -- \
-        "%val{config}/bin/kak-picker" %val{session} %val{client} %arg{@}
 }
 define-command picker-resume -docstring 'reopen the last picker, with its query' %{
     evaluate-commands %sh{
         case $kak_opt_picker_last in
             '') echo "fail 'no picker opened yet'" ;;
-            yazi | broot | broot-here) echo "$kak_opt_picker_last" ;;
+            yazi | broot | br-cwd) echo "$kak_opt_picker_last" ;;
             *) echo "set-option global picker_resuming true; picker-$kak_opt_picker_last" ;;
         esac
     }
@@ -460,17 +658,20 @@ define-command yazi -docstring 'yazi file manager; opens the chosen file(s)' %{ 
     if [ -f "$kak_buffile" ]; then start=$kak_buffile; else start=$PWD; fi
     printf "picker-popup yazi '%s'\n" "$(printf %s "$start" | sed "s/'/''/g")"
 } }
-define-command broot -docstring 'broot in the project root; <ret> opens the file' %{ evaluate-commands %sh{
-    # start at the current file's git root; fall back to the cwd
+define-command broot -docstring 'broot file tree at the project root; <ret> opens the file' %{ evaluate-commands %sh{
+    # start at the git root of the current file (or of the cwd); outside a
+    # repository, start in that directory itself
     if [ -f "$kak_buffile" ]; then dir=${kak_buffile%/*}; else dir=$PWD; fi
-    start=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || start=$PWD
+    start=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)
+    [ -n "$start" ] || start=$dir
     printf "picker-popup broot '%s'\n" "$(printf %s "$start" | sed "s/'/''/g")"
 } }
-define-command broot-here -docstring "broot in the current file's directory; <ret> opens the file" %{ evaluate-commands %sh{
+define-command br-cwd -docstring 'broot file tree in the current file''s directory; <ret> opens the file' %{ evaluate-commands %sh{
     # start in the current file's directory; fall back to the cwd
     if [ -f "$kak_buffile" ]; then start=${kak_buffile%/*}; else start=$PWD; fi
     printf "picker-popup broot '%s'\n" "$(printf %s "$start" | sed "s/'/''/g")"
-    echo 'set-option global picker_last broot-here'   # for <space>'
+    # so that <space>' reopens this command, not the project-root one
+    echo "set-option global picker_last br-cwd"
 } }
 define-command picker-buffers -docstring 'pick a buffer' %{ evaluate-commands %sh{
     list=$(mktemp "${TMPDIR:-/tmp}/kak-buffers.XXXXXX")
@@ -518,7 +719,7 @@ define-command -hidden picker-diagnostics-show %{
 }
 
 # Every mapping that has a description (Helix's <space>? command palette); the
-# chosen one's keys are typed into this tmux or Rex pane, so prompts and keys that
+# chosen one's keys are typed into this tmux pane, so prompts and keys that
 # wait for another key work as usual. The mappings are read once per session
 # (`debug mappings` writes to the read-only *debug* buffer, which can't be
 # cleaned up); :picker-palette-refresh reads them again.
@@ -539,12 +740,11 @@ define-command picker-palette-refresh -docstring 're-read the mappings for the p
 }
 hook global KakEnd .* %{ nop %sh{ rm -f "$kak_opt_picker_palette" } }
 
+map global user F ':picker-files<ret>'   -docstring 'files'
 map global user / ':picker-grep<ret>'    -docstring 'live grep'
 map global user , ':picker-buffers<ret>' -docstring 'buffer picker'
 map global user e ':yazi<ret>'           -docstring 'yazi file manager'
-map global user E ':picker-files<ret>'   -docstring 'files'
-map global user f ':broot<ret>'          -docstring 'broot in the project root'
-map global user F ':broot-here<ret>'     -docstring "broot in the current file's directory"
+map global user f ':broot<ret>'          -docstring 'broot file tree at the project root'
 map global user d ':picker-diagnostics<ret>' -docstring 'diagnostics picker'
 map global user ? ':picker-palette<ret>' -docstring 'command palette (all keys)'
 map global user <quote> ':picker-resume<ret>' -docstring 'last picker'
@@ -577,47 +777,48 @@ map global buffer o ':delete-other-buffers<ret>'    -docstring 'close others'
 map global buffer w ':write<ret>'                   -docstring 'write'
 map global buffer W ':write-all<ret>'               -docstring 'write all'
 
-# ─── window splits (tmux panes or Rex blocks) ─────────────────────────────────
-# :vs / :hs [file] open a new client of this session to the right / below, on
-# the current buffer and cursor (or on <file>). bin/kak-window uses tmux or Rex,
-# whichever this client runs in. <space>w h/j/k/l moves between panes,
-# <space>w q quits this client (a split's pane closes with it).
-define-command -hidden window-run -params 2.. %{ nop %sh{
-    (
-        export TMUX=$kak_client_env_TMUX TMUX_PANE=$kak_client_env_TMUX_PANE \
-            REX_SERVER=$kak_client_env_REX_SERVER REX_SESSION=$kak_client_env_REX_SESSION \
-            REX_BLOCK=$kak_client_env_REX_BLOCK REX_BIN_DIR=$kak_client_env_REX_BIN_DIR
-        action=$1 dir=$2; shift 2
-        exec "$kak_config/bin/kak-window" "$action" "$dir" "$kak_session" "$kak_client" "$@"
-    ) >/dev/null 2>&1 </dev/null &
-} }
-define-command -hidden window-split -params 1..2 %{ evaluate-commands %sh{
-    q() { printf "'%s'" "$(printf %s "$1" | sed "s/'/''/g")"; }
-    if [ $# -eq 2 ]; then
-        init="edit $(q "$2")"
-    else
-        init="buffer $(q "$kak_bufname"); select $kak_selection_desc; execute-keys vc"
-    fi
-    printf 'window-run split %s %s\n' "$1" "$(q "$init")"
-} }
-define-command vsplit -params ..1 -file-completion -docstring 'vsplit [<file>]: open this buffer (or <file>) in a new pane to the right' %{
-    window-split right %arg{@}
+# ─── tmux panes ───────────────────────────────────────────────────────────────
+# :vertical-split / :horizontal-split [file] split this client's tmux pane and
+# open a new client of this session there, on the same buffer and selection
+# (or on <file>). Vim's naming: a vertical split puts the panes side by side.
+# <space>w h/j/k/l moves to the tmux pane left/down/up/right.
+declare-option -hidden str split_buffer
+declare-option -hidden str split_selection
+define-command -hidden -params 1..2 split-impl %{
+    set-option global split_buffer %val{bufname}
+    set-option global split_selection %val{selection_desc}
+    # The new client runs its -e commands once it connects, reading these options.
+    evaluate-commands %sh{
+        if [ $# -eq 2 ]; then
+            printf "set-option global split_buffer '%s'\n" "$(printf %s "$2" | sed "s/'/''/g")"
+            printf "tmux-terminal-impl '%s' kak -c %s -e 'edit %%opt{split_buffer}'\n" "$1" "$kak_session"
+        else
+            printf "tmux-terminal-impl '%s' kak -c %s -e 'buffer %%opt{split_buffer}; select %%opt{split_selection}'\n" "$1" "$kak_session"
+        fi
+    }
 }
-define-command hsplit -params ..1 -file-completion -docstring 'hsplit [<file>]: open this buffer (or <file>) in a new pane below' %{
-    window-split below %arg{@}
+define-command vertical-split -params ..1 -file-completion -docstring 'vertical-split [<file>]: split the tmux pane side by side, new client on this buffer (or <file>)' %{
+    split-impl 'split-window -h' %arg{@}
 }
-alias global vs vsplit
-alias global hs hsplit
+define-command horizontal-split -params ..1 -file-completion -docstring 'horizontal-split [<file>]: split the tmux pane top/bottom, new client on this buffer (or <file>)' %{
+    split-impl 'split-window -v' %arg{@}
+}
 
-declare-user-mode window
-map global user   w ':enter-user-mode window<ret>'      -docstring 'window (pane) mode'
-map global window v ':vsplit<ret>'                     -docstring 'split right'
-map global window s ':hsplit<ret>'                     -docstring 'split below'
-map global window h ':window-run focus left<ret>'      -docstring 'pane left'
-map global window j ':window-run focus down<ret>'      -docstring 'pane below'
-map global window k ':window-run focus up<ret>'        -docstring 'pane above'
-map global window l ':window-run focus right<ret>'     -docstring 'pane right'
-map global window q ':quit<ret>'                       -docstring 'close pane (quit this client)'
+define-command -hidden -params 1 tmux-select-pane %{
+    nop %sh{
+        [ -n "$kak_client_env_TMUX" ] || exit
+        TMUX=$kak_client_env_TMUX tmux select-pane -t "$kak_client_env_TMUX_PANE" "$1"
+    }
+}
+declare-user-mode pane
+map global user w ':enter-user-mode pane<ret>'      -docstring 'tmux pane mode'
+map global pane h ':tmux-select-pane -L<ret>'       -docstring 'pane left'
+map global pane j ':tmux-select-pane -D<ret>'       -docstring 'pane down'
+map global pane k ':tmux-select-pane -U<ret>'       -docstring 'pane up'
+map global pane l ':tmux-select-pane -R<ret>'       -docstring 'pane right'
+map global pane v ':vertical-split<ret>'            -docstring 'split side by side'
+map global pane s ':horizontal-split<ret>'          -docstring 'split top/bottom'
+map global pane q ':quit<ret>'                      -docstring 'close this client (pane)'
 
 # ─── tree-sitter keys ─────────────────────────────────────────────────────────
 # <space>t opens the KTS menu: f/a/t/c = search function/parameter/type/comment,
@@ -627,23 +828,28 @@ map global user t ':enter-user-mode tree-sitter<ret>' -docstring 'tree-sitter'
 map global normal <a-up>   ":tree-sitter-nav '""parent""'<ret>"
 map global normal <a-down> ":tree-sitter-nav '""first_child""'<ret>"
 
-# Fortran constructs as text objects (tree-sitter/queries/fortran/textobjects.scm),
-# in object mode, so mi / ma (and <a-i> <a-a> [ ] { }) take them:
-#   d  do loop   k  block / associate   e  if / else if / else, select case / type
-# mid = loop body, mad = whole loop; in an if, mie = the branch the cursor is in.
-# <space>t / ? f F <a-f>... and k (select) take the same keys.
+# Fortran constructs as text objects (<a-i>/<a-a>, mi/ma). The Helix queries
+# reuse Helix's fixed capture names: do loops are "entry", if / select case /
+# select type are "comment", block ... end block is "test" (KTS's T).
+#   l  do loop     I  if / select     B  block (= T; Fortran has no braces)
+# <space>t / l, <space>t <a-/> l (and I) jump to the next / previous one.
 hook global WinSetOption filetype=fortran %{
-    evaluate-commands %sh{
-        for k in d:loop k:block e:conditional; do
-            key=${k%%:*} obj=${k#*:}
-            echo "map window object $key '<a-;>tree-sitter-object-text-objects $obj<ret>' -docstring '$obj (tree-sitter)'"
-            echo "map window tree-sitter-select $key ':tree-sitter-text-objects $obj.around select<ret>' -docstring '$obj'"
-            for m in search:search_next search-rev:search_prev search-extend:search_extend_next \
-                search-extend-rev:search_extend_prev find:find_next find-rev:find_prev \
-                find-extend:extend_next find-extend-rev:extend_prev; do
-                echo "map window tree-sitter-${m%%:*} $key ':tree-sitter-text-objects $obj.around ${m#*:}<ret>' -docstring '$obj'"
-            done
-        done
+    map window object l '<a-;>tree-sitter-object-text-objects entry<ret>'   -docstring 'do loop (tree-sitter)'
+    map window object I '<a-;>tree-sitter-object-text-objects comment<ret>' -docstring 'if / select (tree-sitter)'
+    map window object B '<a-;>tree-sitter-object-text-objects test<ret>'    -docstring 'block (tree-sitter)'
+    map window tree-sitter-search     l ':tree-sitter-text-objects entry.around search_next<ret>'   -docstring 'do loop'
+    map window tree-sitter-search-rev l ':tree-sitter-text-objects entry.around search_prev<ret>'   -docstring 'do loop'
+    map window tree-sitter-search     I ':tree-sitter-text-objects comment.around search_next<ret>' -docstring 'if / select'
+    map window tree-sitter-search-rev I ':tree-sitter-text-objects comment.around search_prev<ret>' -docstring 'if / select'
+    # (not filetype=.*: that also matches this fortran and unmaps at once)
+    hook -once -always window WinSetOption filetype=(?!fortran).* %{
+        unmap window object l
+        unmap window object I
+        unmap window object B
+        unmap window tree-sitter-search l
+        unmap window tree-sitter-search-rev l
+        unmap window tree-sitter-search I
+        unmap window tree-sitter-search-rev I
     }
 }
 
@@ -687,19 +893,9 @@ hook global WinDisplay .* %{
 }
 
 # ─── misc ─────────────────────────────────────────────────────────────────────
-# popup-run <width%> <height%> [VAR=value...] -- <command>: bin/kak-popup uses
-# tmux or Rex, whichever this client runs in (not the one that started the session).
-define-command -hidden popup-run -params 3.. %{ nop %sh{
-    (
-        export TMUX=$kak_client_env_TMUX TMUX_PANE=$kak_client_env_TMUX_PANE \
-            REX_SERVER=$kak_client_env_REX_SERVER REX_SESSION=$kak_client_env_REX_SESSION \
-            REX_BLOCK=$kak_client_env_REX_BLOCK REX_BIN_DIR=$kak_client_env_REX_BIN_DIR
-        exec "$kak_config/bin/kak-popup" "$kak_session" "$kak_client" "$@"
-    ) >/dev/null 2>&1 </dev/null &
+define-command -hidden popup -params 1.. -docstring 'run a command in a tmux popup' %{ nop %sh{
+    tmux display-popup -E -w 90% -h 90% -d "$PWD" "$@" >/dev/null 2>&1 </dev/null &
 } }
-define-command -hidden popup -params 1.. -docstring 'run a command in a popup' %{
-    popup-run 90 90 -- %arg{@}
-}
 
 define-command lazygit -docstring 'lazygit in a popup' %{
     # refresh the branch and the diff gutter when lazygit exits
@@ -708,11 +904,70 @@ define-command lazygit -docstring 'lazygit in a popup' %{
     }
 }
 
-define-command jjui -docstring 'jjui (Jujutsu TUI) in a popup' %{
-    # in a colocated repo jj moves git's HEAD too, so refresh like lazygit
-    popup sh -c %sh{
-        printf 'jjui; echo "evaluate-commands -client %s git-refresh" | kak -p %s' "$kak_client" "$kak_session"
+define-command jjui -docstring 'jjui in a popup, in the jj repository of the current file' %{
+    evaluate-commands %sh{
+        if [ -f "$kak_buffile" ]; then dir=${kak_buffile%/*}; else dir=$PWD; fi
+        root=$(cd "$dir" 2>/dev/null && jj root 2>/dev/null)
+        if [ -z "$root" ]; then
+            echo "fail 'jjui: not in a jj repository'"
+            exit
+        fi
+        # jj moves files and HEAD too, so refresh as after lazygit. JJ_EDITOR
+        # is set here only: jj outside this popup keeps its ui.editor.
+        printf "popup sh -c 'cd \"\$1\" && JJ_EDITOR=kak jjui; echo \"evaluate-commands -client %s git-refresh\" | kak -p %s' jjui '%s'\n" \
+            "$kak_client" "$kak_session" "$(printf %s "$root" | sed "s/'/''/g")"
     }
+}
+
+# Review a jj diff in tuicr (it reads the jj repo itself). The working-copy
+# change by default (tuicr -w); any tuicr arguments work too, with jj revsets:
+# :jjdiff -r xyz, :jjdiff -r main..@, :jjdiff -r @- -p src
+define-command jjdiff -params .. -docstring 'jjdiff [<tuicr args>]: review a jj diff in tuicr in a popup (default: the working-copy change)' %{
+    evaluate-commands %sh{
+        if [ -f "$kak_buffile" ]; then dir=${kak_buffile%/*}; else dir=$PWD; fi
+        root=$(cd "$dir" 2>/dev/null && jj root 2>/dev/null)
+        if [ -z "$root" ]; then
+            echo "fail 'jjdiff: not in a jj repository'"
+            exit
+        fi
+        cd "$root" || exit
+        if [ $# -eq 0 ]; then
+            if [ -z "$(jj diff --name-only 2>/dev/null)" ]; then
+                echo "echo 'jjdiff: no changes in the working copy'"
+                exit
+            fi
+            set -- -w
+        fi
+        printf "tuicr-popup '%s'" "$(printf %s "$root" | sed "s/'/''/g")"
+        for a; do printf " '%s'" "$(printf %s "$a" | sed "s/'/''/g")"; done
+        echo
+    }
+}
+
+# tuicr in the git or jj repository of the current file. With no arguments it
+# opens tuicr's commit picker (uncommitted changes and recent commits); any
+# tuicr arguments work too: :tuicr -w, :tuicr -r HEAD~3..HEAD
+define-command tuicr -params .. -docstring 'tuicr [<tuicr args>]: review changes in tuicr in a popup (default: pick commits)' %{
+    evaluate-commands %sh{
+        if [ -f "$kak_buffile" ]; then dir=${kak_buffile%/*}; else dir=$PWD; fi
+        root=$(cd "$dir" 2>/dev/null && { git rev-parse --show-toplevel 2>/dev/null || jj root 2>/dev/null; })
+        if [ -z "$root" ]; then
+            echo "fail 'tuicr: not in a git or jj repository'"
+            exit
+        fi
+        printf "tuicr-popup '%s'" "$(printf %s "$root" | sed "s/'/''/g")"
+        for a; do printf " '%s'" "$(printf %s "$a" | sed "s/'/''/g")"; done
+        echo
+    }
+}
+
+# tuicr-popup <repo root> [<tuicr args>]. On failure (a bad revset, say) the
+# popup stays open to show the error. tuicr can open files in an editor, so
+# the diff gutter is refreshed after.
+define-command -hidden -params 1.. tuicr-popup %{
+    popup sh -c %sh{
+        printf 'cd "$1" && shift && { tuicr --no-update-check "$@" || { printf "\\nPress Enter..."; read -r _; }; }; echo "evaluate-commands -client %s git-refresh" | kak -p %s' "$kak_client" "$kak_session"
+    } tuicr %arg{@}
 }
 
 # Uncommitted changes (staged and not) by default; any `git diff` arguments
@@ -732,41 +987,6 @@ define-command diffnav -params .. -docstring 'diffnav [<git diff args>]: browse 
     }
 }
 
-# The same for Jujutsu: the working-copy change (@) by default; any `jj diff`
-# arguments work too: :jjdiff -r @-, :jjdiff --from main, :jjdiff -r @ src
-define-command jjdiff -params .. -docstring 'jjdiff [<jj diff args>]: browse a jj diff in diffnav (default: jj diff, i.e. @)' %{
-    evaluate-commands %sh{
-        if ! out=$(jj diff --git --color=never "$@" 2>/dev/null); then
-            echo "fail 'jjdiff: jj diff failed (not a jj repository, or a bad revision?)'"; exit
-        fi
-        [ -z "$out" ] && { echo "echo 'jjdiff: no changes'"; exit; }
-        printf "popup sh -c 'jj diff --git --color=never \"\$@\" | diffnav' jjdiff"
-        for a; do printf " '%s'" "$(printf %s "$a" | sed "s/'/''/g")"; done
-        echo
-    }
-}
-
-# tuicr as is: its commit selector (arguments passed through, e.g. :tuicr -r @-)
-define-command tuicr -params .. -docstring 'tuicr [<tuicr args>]: code review TUI in a popup (commit selector)' %{
-    evaluate-commands %sh{
-        printf "popup tuicr"
-        for a; do printf " '%s'" "$(printf %s "$a" | sed "s/'/''/g")"; done
-        echo
-    }
-}
-
-# Review a diff in tuicr (comments are exported to the clipboard). Uncommitted
-# changes by default (tuicr -w); any tuicr arguments replace that:
-# :tuicrdiff -r main..HEAD, :tuicrdiff -w -p src
-define-command tuicrdiff -params .. -docstring 'tuicrdiff [<tuicr args>]: review a diff in tuicr (default: tuicr -w, uncommitted changes)' %{
-    evaluate-commands %sh{
-        [ $# -eq 0 ] && set -- -w
-        printf "popup tuicr"
-        for a; do printf " '%s'" "$(printf %s "$a" | sed "s/'/''/g")"; done
-        echo
-    }
-}
-
 # easifem build / test (same scripts as Helix's "+" mode)
 # Builds run in the background (bin/easifem-build); Kakoune and macOS report
 # the result, <space>+ l opens the log of the latest build and <space>+ e lists
@@ -775,16 +995,12 @@ define-command easifem-build -params 1 -docstring 'easifem-build <base|classes>:
     nop %sh{ "$kak_config/bin/easifem-build" "$kak_session" "$kak_client" "$1" >/dev/null 2>&1 </dev/null & }
     echo -markup "{Information}easifem: building %arg{1} in the background"
 }
-define-command easifem-build-base    %{ easifem-build base }
-define-command easifem-build-classes %{ easifem-build classes }
-# Install without rebuilding: easifem install <pkg> --no-download --verbose.
-# Shares the log, the errors list and the lock of easifem-build.
-define-command easifem-install -params 1 -docstring 'easifem-install <pkg>: install in the background, without downloading' -shell-script-candidates %{
-    printf '%s\n' all extpkgs openblas lapack95 sparsekit fftw superlu arpack lis base classes materials kernels
-} %{
+define-command easifem-install -params 1 -docstring 'easifem-install <pkg>: install in the background, without building first' %{
     nop %sh{ "$kak_config/bin/easifem-build" "$kak_session" "$kak_client" "$1" install >/dev/null 2>&1 </dev/null & }
     echo -markup "{Information}easifem: installing %arg{1} in the background"
 }
+define-command easifem-build-base    %{ easifem-build base }
+define-command easifem-build-classes %{ easifem-build classes }
 declare-option -hidden str easifem_log
 define-command -hidden easifem-find-log -params ..1 %{
     evaluate-commands %sh{
@@ -795,13 +1011,13 @@ define-command -hidden easifem-find-log -params ..1 %{
         printf "set-option global easifem_log '%s'\n" "$log"
     }
 }
-define-command easifem-build-log -params ..1 -docstring 'easifem-build-log [pkg]: open a build log (default: the latest)' %{
+define-command easifem-build-log -params ..1 -docstring 'easifem-build-log [base|classes]: open a build log (default: the latest)' %{
     easifem-find-log %arg{@}
     edit -existing %opt{easifem_log}
     set-option buffer autoreload yes
 }
 # <ret> on an error opens it (as in the *make* buffer of :make).
-define-command easifem-build-errors -params ..1 -docstring 'easifem-build-errors [pkg]: list the compiler errors of a build (default: the latest)' %{
+define-command easifem-build-errors -params ..1 -docstring 'easifem-build-errors [base|classes]: list the compiler errors of a build (default: the latest)' %{
     easifem-find-log %arg{@}
     evaluate-commands -save-regs '"' %sh{
         # paths under the working directory are shown relative to it
@@ -874,10 +1090,10 @@ define-command easifem-run-test -docstring 'easifem run on this file' %{
 }
 
 map global user c ':comment-line<ret>' -docstring 'comment lines'
+# map global user g ':lazygit<ret>'      -docstring 'lazygit'
+map global user G ':tuicr<ret>'        -docstring 'tuicr: review changes (pick commits)'
 map global user j ':jjui<ret>'         -docstring 'jjui'
-map global user J ':jjdiff<ret>'       -docstring 'jjdiff: working-copy change'
-map global user g ':tuicr<ret>'        -docstring 'tuicr: pick commits to review'
-map global user G ':tuicrdiff<ret>'    -docstring 'tuicrdiff: review uncommitted changes'
+map global user J ':jjdiff<ret>'       -docstring 'jjdiff: review the working-copy change in tuicr'
 declare-user-mode easifem
 map global user    + ':enter-user-mode easifem<ret>'   -docstring 'easifem build/test'
 map global easifem b ':easifem-build-base<ret>'        -docstring 'build base'
@@ -1088,12 +1304,42 @@ define-command -hidden modeline-update-branch %{
         [ -n "$b" ] && printf ' %s ' "$b"
     }
 }
+
+# What the status line shows: in a jj repository the working copy's change id
+# and the nearest bookmarks, otherwise the git branch. Kept apart from
+# modeline_branch, which decides whether the git diff marks apply and so must
+# stay empty when there is no git repository. --ignore-working-copy because
+# this runs in the background: it must not snapshot files or record operations.
+declare-option -hidden str modeline_vcs
+define-command -hidden modeline-update-vcs %{
+    set-option buffer modeline_vcs %sh{
+        v=$(cd "${kak_buffile%/*}" 2>/dev/null && jj --ignore-working-copy --no-pager --color never log \
+            --no-graph -r '@ | heads(::@ & bookmarks())' \
+            -T 'if(current_working_copy, change_id.short(8) ++ " ") ++ local_bookmarks.map(|b| b.name()).join(" ") ++ " "' 2>/dev/null)
+        if [ -n "$v" ]; then
+            printf ' %s ' "$(printf %s "$v" | tr -s ' ' | sed 's/ *$//')"
+        else
+            printf %s "$kak_opt_modeline_branch"
+        fi
+    }
+}
 hook global WinDisplay .* git-refresh
 hook global FocusIn    .* git-refresh
 
-set-option global modelinefmt '{ModelineMode} %opt{modeline_mode} {StatusLine} {StatusLineInfo}%opt{modeline_bufname}{StatusLine} {ModelineBranch}%opt{modeline_branch}{StatusLine}{{context_info}} {{mode_info}} '
+# Position in the file as a percentage (cursor line / line count), like Helix's
+# position-percentage. Modelinefmt can't do arithmetic, so it is worked out
+# when the cursor stops moving.
+declare-option -hidden str modeline_percent '0%'
+define-command -hidden modeline-update-percent %{
+    set-option window modeline_percent %sh{ echo "$((kak_cursor_line * 100 / kak_buf_line_count))%" }
+}
+hook global NormalIdle .* modeline-update-percent
+hook global InsertIdle .* modeline-update-percent
+hook global WinDisplay .* modeline-update-percent
+
+set-option global modelinefmt '{ModelineMode} %opt{modeline_mode} {StatusLine} {StatusLineInfo}%opt{modeline_bufname}{StatusLine} {ModelineBranch}%opt{modeline_vcs}{StatusLine}{{context_info}} {{mode_info}} '
 set-option -add global modelinefmt %opt{lsp_modeline}
-set-option -add global modelinefmt ' {ModelineError}● %opt{lsp_diagnostic_error_count} {ModelineWarning}▲ %opt{lsp_diagnostic_warning_count}{StatusLine}  {StatusLineValue}%val{cursor_line}:%val{cursor_char_column}{StatusLine}  {ModelineDim}%opt{filetype} '
+set-option -add global modelinefmt ' {ModelineError}● %opt{lsp_diagnostic_error_count} {ModelineWarning}▲ %opt{lsp_diagnostic_warning_count}{StatusLine}  {StatusLineValue}%val{cursor_line}:%opt{modeline_percent}{StatusLine}  {ModelineDim}%opt{filetype} '
 
 # ─── git signs (like gitsigns / Helix's diff gutter) ──────────────────────────
 # Kakoune's stdlib `git` command does the work: show-diff marks added (green),
@@ -1102,6 +1348,7 @@ set-option -add global modelinefmt ' {ModelineError}● %opt{lsp_diagnostic_erro
 # such as *debug* are skipped.
 define-command -hidden git-refresh %{
     modeline-update-branch
+    modeline-update-vcs
     evaluate-commands %sh{ [ -n "$kak_opt_modeline_branch" ] && [ -f "$kak_buffile" ] && echo 'gitsigns-show' }
 }
 define-command -hidden gitsigns-update %{
@@ -1124,24 +1371,8 @@ define-command -hidden gitsigns-show %{
     try %{ remove-highlighter window/git-diff }
     try %{ add-highlighter window/gitsigns flag-lines Default gitsigns_flags }
 }
-define-command -hidden gitsigns-hide %{
-    try %{ remove-highlighter window/gitsigns }
-}
 
-# Revert rewrites the file from git, so unsaved edits would be mixed in.
-define-command -hidden gitsigns-revert %{
-    evaluate-commands %sh{ [ "$kak_modified" = true ] && echo "fail 'git: save the buffer first'" }
-    git apply --reverse
-}
-
-declare-user-mode git
-map global user h ':enter-user-mode git<ret>'        -docstring 'git hunks'
-map global git  n ':git next-hunk<ret>'              -docstring 'next change'
-map global git  p ':git prev-hunk<ret>'              -docstring 'previous change'
-map global git  s ':git apply --cached<ret>'         -docstring 'stage selected lines'
-map global git  u ':git apply --cached --reverse<ret>' -docstring 'unstage selected lines'
-map global git  r ':gitsigns-revert<ret>'            -docstring 'revert selected lines to the index'
-map global git  b ':git blame<ret>'                  -docstring 'toggle blame (<ret>: show commit)'
-map global git  d ':git diff -- %val{buffile}<ret>'  -docstring 'diff of this file'
-map global git  h ':gitsigns-hide<ret>'             -docstring 'hide the marks (<space>hg shows them)'
-map global git  g ':gitsigns-show<ret>'             -docstring 'show the marks'
+# ─── per-machine settings ─────────────────────────────────────────────────────
+# local.kak is not tracked: options that differ between machines go there
+# (easifem_src, easifem_home, colorscheme, ...).
+try %{ source "%val{config}/local.kak" }

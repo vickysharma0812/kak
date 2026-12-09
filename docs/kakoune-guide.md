@@ -15,7 +15,7 @@ Don't try to learn every table at once. Go in stages, and do the
    [Movement](#movement), `d` `c` `y` `p` `u` from [Editing](#editing), `:w` `:q`.
    Read [Coming from Helix](#coming-from-helix): most of your Helix habits work.
 2. **Day 3–5: select like Kakoune.** `x` (and `xxx`), objects (`<a-i>` / `<a-a>`),
-   `f` / `t`, search. Use `<space>E` (find a file), `<space>s` (jump to a procedure by name),
+   `f` / `t`, search. Use `<space>f`, `<space>s` (jump to a procedure by name),
    `gw` (jump to a word on screen) and `gd` instead of scrolling.
 3. **Week 2: multiple selections.** `%`, `s`, `S`, `<a-s>`, `<a-k>`, `&`, `C`.
    This is where Kakoune pays off: [Recipes](#recipes-for-fortran) are all built
@@ -69,7 +69,6 @@ Most keys are the same (`w` `b` `e` `f` `t` `x` `%` `s` `S` `C` `,` `;` `&` `|`
 | `]f` (next function) | `<space>t` then `/f` | `]f` here extends to the function end |
 | `<space>y` / `<space>p` | `y` / `<space>p` | `y` already copies to the macOS clipboard |
 | `ctrl-c` (comment) | `<space>c` | |
-| `]g` / `[g` (next / previous change) | `<space>hn` / `<space>hp` | see [Git](#git) |
 | `:bc` | `:db` or `<space>b` `q` | close the buffer |
 | `gw` (jump labels) | same | added in this config; `<c-o>` jumps back |
 | `mm` `ms` `mr` `md` `mi` `ma` | same | added in this config (see [Surround](#surround-helixs-m-mode)) |
@@ -87,8 +86,7 @@ Most keys are the same (`w` `b` `e` `f` `t` `x` `%` `s` `S` `C` `,` `;` `&` `|`
 | `<a-;>` | (in insert mode) run one normal-mode command, then return |
 | `:` | command prompt (`:w`, `:q`, `:e file`, ...) |
 
-The cursor **changes colour in insert mode** (gruvbox: beige → blue; catppuccin:
-rosewater → green), as in Helix.
+The cursor is **green in insert mode** (rosewater in normal mode), as in Helix.
 Kakoune can't change the terminal cursor's shape, so the colour does that job.
 Faint `│` indent guides mark each indent level, like Helix's indent guides.
 
@@ -178,12 +176,23 @@ In this config, `s`, `S`, `<a-k>`, `<a-K>` and the search prompts start with
 
 These use tree-sitter (via a patched kak-tree-sitter, see the README).
 
-### Selecting a whole block (e.g. a `do` loop)
+### Selecting a `do` loop, `if` or `block`
 
-The custom object `c` takes an opening and a closing regex, separated by a comma,
-and selects the block around the cursor. It understands nesting.
+In Fortran files these are tree-sitter objects too:
 
-Select the whole `do ... end do` loop:
+| Key | Action |
+|---|---|
+| `<a-a>l` / `<a-i>l` | whole `do ... end do` loop / its body |
+| `<a-a>I` / `<a-i>I` | whole `if`, `select case` or `select type` / its body |
+| `<a-a>B` / `<a-i>B` | whole `block ... end block` / its body (`T` does the same) |
+| `<space>t` then `/l` / `<a-/>l` | jump to the next / previous loop (`I` for ifs) |
+
+`m a` / `m i` work as well (`m a l`). They work from anywhere in the
+construct, including the indentation; nested loops select the innermost one.
+
+For other blocks, the custom object `c` takes an opening and a closing regex,
+separated by a comma, and selects the block around the cursor. It understands
+nesting. The same `do ... end do` loop with it:
 
 ```text
 <a-a>c(?i)^\h*(?:\w+\h*:\h*)?do\b,(?i)^\h*end\h*do\b<ret>
@@ -270,7 +279,7 @@ To turn it off until you restart Kakoune, run `:remove-hooks global auto-pairs`.
 | `n` / `<a-n>` | next / previous match |
 | `N` | **add** the next match as another selection |
 | `?` / `<a-?>` | extend the selection to the next / previous match |
-| `<space>/` | grep over the project |
+| `<space>/` | live grep over the project (fzf) |
 
 ## Recipes (for Fortran)
 
@@ -312,19 +321,13 @@ Registers worth knowing: `"` last yank/delete, `/` last search, `@` last macro,
 
 | Key | Action |
 |---|---|
-| `<space>E` | find a file (tv / fzf) |
+| `<space>F` | find a file (fzf) |
 | `<space>e` | yazi: pick a file, `<ret>` opens it in this session (bulk rename, `r` on selected files, edits the names in your `$EDITOR`) |
-| `<space>f` | broot in the project (git) root: type to filter the tree, `<ret>` on a file opens it (on a folder, enters it); `<esc>` goes back / quits |
-| `<space>F` | broot in the current file's directory (`:broot-here`), the same keys |
+| `<space>f` | broot at the project root (the file's git root, or its directory outside a repository): type to filter the tree, `<ret>` on a file opens it (on a folder, enters it); `<esc>` goes back / quits |
+| `:br-cwd` | the same broot, in the current file's directory |
 | `<space>,` | pick an open buffer |
 | `<space>'` | reopen the last picker with the text you had typed (also after `<esc>`) |
-| `ctrl-t` (in a picker) | show / hide the preview, as in Helix (fzf; tv uses its own keys) |
-
-The pickers run in **television** (`tv`) by default, with its own config and
-gruvbox theme (`~/.config/television`). `:set-option global picker_tool fzf`
-switches to fzf for the session (put it in `kakrc` to keep it). Differences:
-fzf's grep reruns `rg` on each keystroke, tv filters all of rg's lines; and only
-fzf remembers the query, so `<space>'` reopens a tv picker empty.
+| `ctrl-t` (in a picker) | show / hide the preview, as in Helix |
 | `<space>?` | command palette: every key with a description; type a few words (`goto symbol`, `stage`), `<ret>` presses its keys |
 | `gn` / `gp` / `ga` | next / previous / last buffer |
 | `<space>b` | buffer menu: `q` close, `Q` close and discard, `o` close others, `w` / `W` write / write all |
@@ -346,7 +349,7 @@ Reopening a file puts the cursor back where it was (kept in
 | (automatic) | while typing a call, its signature shows above the cursor (`:lsp-signature-help` to show it on demand) |
 | `<space>a` | code actions |
 | `<space>r` | rename |
-| `<space>d` | diagnostics picker (with a preview), for all open files |
+| `<space>d` | diagnostics picker (fzf with a preview), for all open files |
 | `<space>D` | diagnostics list (a buffer: `<ret>` jumps) |
 | `<c-n>` / `<c-p>` | next / previous error or warning |
 | `<space>s` | goto symbol: type part of a name, `<tab>` through matches, `<ret>` jumps (no list buffer) |
@@ -368,9 +371,8 @@ In insert mode the menu appears as you type:
   replaces the default, skipping keeps it
 
 Snippets are the shared VSCode-style ones in `~/.config/nvim/snippets`.
-Editing those `.json` files, you get JSON highlighting, an error mark as soon as
-the JSON is broken (a missing comma, an unclosed bracket), and formatting on save
-or `<space>=` (vscode-json-language-server, as in Helix). Restart Kakoune after
+Editing those `.json` files, you get JSON highlighting (tree-sitter; no JSON
+language server or formatter). Restart Kakoune after
 editing them so the snippet server reads them again.
 
 ## Writing Markdown
@@ -403,59 +405,19 @@ diff gutter: **green** added, **blue** changed, **red** `_` / `‾` deleted line
 They compare the buffer with what is **staged**, so staging a change clears its
 marks. They update when the file is shown, after `<esc>` from insert mode, on
 save, when you return to the terminal, and when lazygit or jjui closes. The status line
-shows the branch.
-
-`<space>h` opens the git menu:
+shows the branch, or in a jj repository the change id and nearest bookmarks.
 
 | Key | Action |
 |---|---|
-| `<space>h` `n` / `p` | next / previous change (Helix: `]g` / `[g`) |
-| `<space>h` `s` | stage the selected lines (cursor on a line = that line; `x` / `xx` for more) |
-| `<space>h` `u` | unstage the selected lines |
-| `<space>h` `r` | revert the selected lines to the staged version (save first) |
-| `<space>h` `b` | toggle blame; `<ret>` on a line shows its commit |
-| `<space>h` `d` | diff of this file in a buffer |
-| `<space>h` `h` / `g` | hide / show the marks |
+| `<space>g` | lazygit (commit, push, branches) |
+| `<space>G` | tuicr: pick commits (or the uncommitted changes) to review, in the git or jj repository of the current file; `:tuicr -w`, `:tuicr -r HEAD~3..HEAD` take any tuicr arguments |
+| `<space>j` | jjui, in the jj repository of the current file; commit messages open in `kak` |
+| `<space>J` | jjdiff: review the working-copy change in tuicr; `:jjdiff -r <revset>` (e.g. `-r @-`, `-r main..@`) takes any tuicr arguments |
 
-Revert changes the file on disk and reloads it, so it refuses while the buffer
-has unsaved edits (`:w` first). Check the selection before pressing `r`.
-
-`:diffnav` takes any `git diff` arguments, for other diffs: `:diffnav --cached`
+`:diffnav` (no key) takes any `git diff` arguments, for other diffs: `:diffnav --cached`
 (staged only), `:diffnav main` (against a branch), `:diffnav HEAD~3 -- src`.
 It shows saved changes only, and new untracked files are not in `git diff`
 until you `git add` them. In diffnav, `e` toggles the file tree and `/` searches.
-
-`:lazygit` (commit, push, branches) and `:diffnav` have no key; type them as
-commands.
-
-### Jujutsu (jj)
-
-For repos that use [jj](https://jj-vcs.github.io/jj/) (after `jj git init`):
-
-| Key | Action |
-|---|---|
-| `<space>j` | jjui: log, describe, squash, rebase, push; the branch and marks refresh when it closes |
-| `<space>J` | jjdiff: the working-copy change (`@`) in diffnav; `q` closes |
-
-`:jjdiff` takes any `jj diff` arguments: `:jjdiff -r @-` (the parent change),
-`:jjdiff --from main`, `:jjdiff -r @ src`. Outside a jj repo it says so in the
-status line.
-
-### Code review (tuicr)
-
-[tuicr](https://tuicr.dev/) shows a diff for review with vim keys:
-comment on lines, then export the review (to the clipboard by default; paste
-it with `<space>p`). It works in git and jj repos.
-
-| Key | Action |
-|---|---|
-| `<space>g` | tuicr: pick the commits to review first |
-| `<space>G` | tuicrdiff: review the uncommitted changes straight away (`tuicr -w`) |
-
-Both take tuicr's arguments. `:tuicr -r @-` reviews one change; with
-`:tuicrdiff` the arguments replace `-w`: `:tuicrdiff -r main..HEAD`,
-`:tuicrdiff -w -p src` (uncommitted changes under `src` only). Press `?` in
-tuicr for its keys.
 
 ## easifem
 
@@ -467,14 +429,16 @@ tuicr for its keys.
 | `<space>+` `e` | list the compiler errors of the latest build; `<ret>` on one opens the file there |
 | `<space>+` `n` / `p` | jump to the next / previous build error |
 | `<space>+` `u` or `:split-use` | split `use ..., only: a, b` into one import per line: in the selected lines, or the whole buffer when nothing is selected |
-| `:easifem-install <pkg>` | install a package **in the background**, without building first; `<tab>` completes the package names |
-| `:easifem-build-log <pkg>` | open that package's log (`:easifem-build-errors` takes the same) |
+| `:easifem-build-log base` / `classes` | open that package's log (`:easifem-build-errors` takes the same) |
+| `:easifem-install <pkg>` | install only, without `easifem dev` first; same background run, log, report and error list as a build |
+| `<space>g` | lazygit |
 
-Builds run `easifem dev <pkg> --verbose && easifem install <pkg> --no-download --verbose`,
-and `:easifem-install` runs only `easifem install <pkg> --no-download --verbose`,
-both with no popup, so you keep editing. When the build ends:
+Builds run `easifem dev <pkg> --verbose && easifem install <pkg> --no-download --verbose`
+with no popup, so you keep editing. `--verbose` puts the full compiler output in
+the log; without it the CLI keeps that in its own log files under `/tmp`, and
+the error list stays empty. When the build ends:
 
-- **success**: an info box and a macOS notification ("base: built and installed (2m 13s)")
+- **success**: an info box and a desktop notification ("base: built and installed (2m 13s)")
 - **failure**: an info box with the first compiler errors (or the end of the
   log) and a notification; `<space>+` `e` lists every error, `<space>+` `l`
   opens the full log
@@ -485,9 +449,8 @@ directory are shown relative to it.
 
 Logs: `~/.cache/easifem/easifem-build-base-log.txt` and
 `easifem-build-classes-log.txt`, rewritten by each build (an open log buffer
-reloads by itself), and `:easifem-install` writes to the same log for its
-package. Pressing `b` again while that package is building or installing only
-says so. Helix's `+` menu still uses the tmux popup scripts.
+reloads by itself). Pressing `b` again while that package is building only says
+it is already building. Helix's `+` menu still uses the tmux popup scripts.
 
 `:split-use` runs `$easifem/config/scripts/split-use-only.fish` through the
 script's stdin mode, so unsaved edits count and the file is not written.
@@ -579,7 +542,7 @@ uses none of these binaries, so rebuilding them never affects Helix.
 | Tool | Patch | What it fixes | Symptom without it |
 |---|---|---|---|
 | scls (`bin/scls-kak`) | `scls-full-sync.patch` | scls ignored the full-document changes kak-lsp sends | no snippets in the completion menu |
-| kak-tree-sitter 3.2.2 | `kak-tree-sitter-text-objects.patch` | nodes ending at a line start; `(_)+` captures kept only the first node | `<a-i>f` / `<a-a>f` / `<a-i>t` do nothing or select one line |
+| kak-tree-sitter 3.2.2 | `kak-tree-sitter-text-objects.patch` | nodes ending at a line start; `(_)+` captures kept only the first node; a cursor on an object's first character or in its indentation was not "inside" it | `<a-i>f` / `<a-a>f` / `<a-i>t` / `<a-i>l` do nothing or select one line |
 | kak-lsp 22.0.0 | `kak-lsp-did-save.patch` | `didSave` was not sent to efm-langserver | no gfortran (efm) errors after `:w` |
 
 Redo the matching step after **any** reinstall or upgrade of that tool (for
@@ -610,7 +573,7 @@ cargo install --locked --path . --force
 ```
 
 Then restart the tree-sitter server and Kakoune:
-`kill (cat $TMPDIR/kak-tree-sitter/pid)`.
+`kill (cat $TMPDIR/kak-tree-sitter/pid)` (on Linux: `$XDG_RUNTIME_DIR/kak-tree-sitter/pid`).
 
 ### kak-lsp
 
@@ -648,14 +611,9 @@ Then restart Kakoune (each session starts its own kak-lsp).
   [Patched tools](#kak-lsp). efm only runs on save, so errors appear after `:w`,
   not while typing
 - **No Fortran, TOML, Markdown, CMake or JSON highlighting**: restart the tree-sitter server, then
-  restart Kakoune: `kill (cat $TMPDIR/kak-tree-sitter/pid)`
-- **No Fortran highlighting only**: Fortran uses its own grammar,
-  `tree-sitter/grammars/fortran.so`, which is not in the repo; it must be built
-  locally from the tree-sitter-fortran source. Its queries are in
-  `tree-sitter/queries/fortran` (Helix's, adapted to the newer grammar)
+  restart Kakoune: `kill (cat $TMPDIR/kak-tree-sitter/pid)` (on Linux: `$XDG_RUNTIME_DIR/kak-tree-sitter/pid`)
 - **No snippets**: start Kakoune from fish (it sets `SNIPPETS_PATH`), and check
   that `bin/scls-kak` exists; see [Patched tools](#scls)
-- **Pickers do nothing**: Kakoune must run inside tmux or Rex (Rex also needs
-  `jq`); a popup that cannot open says why in the status line
-- **`<space>f` / `<space>F` (broot) open nothing**: `<ret>` must be on a file, not a folder;
+- **Pickers do nothing**: Kakoune must run inside tmux
+- **`<space>f` (broot) opens nothing**: `<ret>` must be on a file, not a folder;
   check `broot/kak.hjson` exists

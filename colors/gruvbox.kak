@@ -144,21 +144,5 @@ evaluate-commands %sh{
     set-face global ts_markup_link_text          ${red1}
     set-face global ts_markup_link_url           ${green1}+u
     set-face global ts_markup_raw                ${red1}
-
-    # faces only catppuccin-mocha.kak sets, back to kak-tree-sitter's defaults
-    # (their parent), so switching with :colorscheme leaves none of its colours
-    set-face global ts_keyword_control_conditional ts_keyword_control
-    set-face global ts_markup_heading_1          ts_markup_heading
-    set-face global ts_markup_heading_2          ts_markup_heading
-    set-face global ts_markup_heading_3          ts_markup_heading
-    set-face global ts_markup_heading_4          ts_markup_heading
-    set-face global ts_markup_heading_5          ts_markup_heading
-    set-face global ts_markup_heading_6          ts_markup_heading
-    set-face global ts_markup_link_label         ts_markup_link
-    set-face global ts_markup_list               ts_markup
-    set-face global ts_markup_list_checked       ts_markup_list
-    set-face global ts_markup_list_unchecked     ts_markup_list
-    set-face global ts_markup_quote              ts_markup
-    set-face global ts_punctuation_special       ts_punctuation
 EOF
 }
