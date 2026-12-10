@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Build the Kakoune-only Fortran tree-sitter grammar
+# (tree-sitter/grammars/fortran.so) from a tree-sitter-fortran source zip,
+# e.g. the GitHub "Download ZIP" of stadelmanma/tree-sitter-fortran master.
+#
+# Helix keeps its own (older) grammar; this one is used by kak-tree-sitter only,
+# with the queries in tree-sitter/queries/fortran (adapted from Helix's).
+#
+# usage: bin/build-fortran-grammar [path/to/tree-sitter-fortran.zip]
+#        (default: ./tree-sitter-fortran-master.zip)
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+zip=${1:-$here/tree-sitter-fortran-master.zip}
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+unzip -q "$zip" -d "$work"
+src=$(dirname "$(find "$work" -path '*/src/parser.c' | head -1)")
+[ -f "$src/parser.c" ] || { echo "no src/parser.c in $zip" >&2; exit 1; }
+
+mkdir -p "$here/tree-sitter/grammars"
+cc -shared -fPIC -O2 -I"$src" "$src/parser.c" "$src/scanner.c" \
+    -o "$here/tree-sitter/grammars/fortran.so"
+echo "installed $here/tree-sitter/grammars/fortran.so"
+
+# Check the queries still compile against the new grammar (node names change
+# between releases). Needs the tree-sitter CLI; skipped if it is missing.
+if command -v tree-sitter >/dev/null; then
+    sample=$work/sample.f90
+    printf 'program p\nend program p\n' > "$sample"
+    status=0
+    for q in "$here"/tree-sitter/queries/fortran/*.scm; do
+        if (cd "$src/.." && tree-sitter query --grammar-path . "$q" "$sample") \
+            >/dev/null 2>"$work/err"; then
+            echo "query ok: $(basename "$q")"
+        else
+            echo "query FAILED: $(basename "$q")" >&2
+            grep -A2 Error "$work/err" >&2 || cat "$work/err" >&2
+            status=1
+        fi
+    done
+    exit $status
+fi
