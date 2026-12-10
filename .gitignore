@@ -17,3 +17,5 @@ tree-sitter/sources/
 vendor/
 # per-machine settings, not tracked (see end of kakrc)
 local.kak
+
+tree-sitter-fortran-master.zip
