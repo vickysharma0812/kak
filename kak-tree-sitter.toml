@@ -9,7 +9,9 @@
 [highlight]
 # "keyword.repeat", "keyword.modifier", "keyword.return": used by the CMake
 # queries; their faces fall back to ts_keyword, as Helix does.
-groups = ["function.call", "keyword.repeat", "keyword.modifier", "keyword.return"]
+# "string.regex": used by the LaTeX queries; falls back to ts_string.
+groups = ["function.call", "keyword.repeat", "keyword.modifier", "keyword.return",
+          "string.regex"]
 
 # Fortran is not in the KTS defaults. kak has its own grammar and queries in
 # tree-sitter/ (Helix still uses its fork). The grammar is upstream
@@ -114,4 +116,28 @@ path = "@KAK_CONFIG@/tree-sitter/grammars/cpp.so"
 path = "@KAK_CONFIG@/tree-sitter/queries/cpp"
 
 [language.cpp]
+remove_default_highlighter = true
+
+# LaTeX and BibTeX, from the Homebrew Helix runtime (macOS; on Arch use
+# /usr/lib/helix/runtime). The grammar and its queries must come from the same
+# Helix, or the queries may name nodes the grammar lacks:
+#   S=/opt/homebrew/opt/helix/libexec/runtime; cd ~/.config/kak/tree-sitter
+#   for l in latex bibtex; do cp -L $S/grammars/$l.so grammars/
+#     rm -rf queries/$l; cp -rL $S/queries/$l queries/; done
+[grammar.latex.source.local]
+path = "@KAK_CONFIG@/tree-sitter/grammars/latex.so"
+
+[language.latex.queries.source.local]
+path = "@KAK_CONFIG@/tree-sitter/queries/latex"
+
+[language.latex]
+remove_default_highlighter = true
+
+[grammar.bibtex.source.local]
+path = "@KAK_CONFIG@/tree-sitter/grammars/bibtex.so"
+
+[language.bibtex.queries.source.local]
+path = "@KAK_CONFIG@/tree-sitter/queries/bibtex"
+
+[language.bibtex]
 remove_default_highlighter = true
