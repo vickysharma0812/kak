@@ -305,8 +305,11 @@ hook global BufSetOption filetype=latex %{
         root_globs = [".latexmkrc", "Tectonic.toml", ".git"]
         settings_section = "texlab"
         [texlab.settings.texlab]
-        build.executable = "latexmk"
-        build.args = ["-pdf", "-auxdir=build", "-outdir=.", "-interaction=nonstopmode", "-synctex=1", "%f"]
+        # Silence latexmk: texlab forwards each output line, kak-lsp opens one
+        # connection per line, and the flood exhausts kak's file descriptors
+        # (256 on macOS), which aborts it. Errors still come from build/*.log.
+        build.executable = "sh"
+        build.args = ["-c", 'exec latexmk "$@" >/dev/null 2>&1', "latexmk", "-pdf", "-auxdir=build", "-outdir=.", "-interaction=nonstopmode", "-synctex=1", "%f"]
         build.forwardSearchAfter = true
         build.onSave = true
         forwardSearch.executable = "/Applications/Skim.app/Contents/SharedSupport/displayline"
